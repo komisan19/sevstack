@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>sevstack-gate — Read-Only Audit Viewer</title>
+  <title>sevstack-gate — Real-Time SLO Monitor &amp; Audit Viewer</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -43,7 +43,54 @@
       color: var(--muted);
       letter-spacing: 0.04em;
     }
-    main { max-width: 1040px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+    main { max-width: 1080px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+    .live-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .live-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    .live-head h2 {
+      margin: 0;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .health-pill {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .health-healthy { background: rgba(34, 197, 94, 0.18); color: var(--green); border: 1px solid var(--green); }
+    .health-degraded { background: rgba(245, 158, 11, 0.18); color: var(--amber); border: 1px solid var(--amber); }
+    .health-critical, .health-blind { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid var(--red); }
+    .wake-banner {
+      margin: 0.6rem 0 0.85rem;
+      padding: 0.7rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+      border: 1px solid var(--red);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fecaca;
+    }
+    .standby-note {
+      margin: 0.4rem 0 0.75rem;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -65,8 +112,9 @@
     }
     .status-ready { color: var(--green); font-weight: 700; font-size: 1.1rem; }
     .status-blocked { color: var(--red); font-weight: 700; font-size: 1.1rem; }
-    .kv { display: flex; justify-content: space-between; padding: 0.25rem 0; font-size: 0.9rem; }
-    .kv span:first-child { color: var(--muted); }
+    .kv { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; font-size: 0.9rem; }
+    .kv span:first-child { color: var(--muted); flex-shrink: 0; }
+    .kv span:last-child { text-align: right; word-break: break-word; }
     .violations { margin: 0.75rem 0 0; padding-left: 1.2rem; color: #fca5a5; font-size: 0.88rem; }
     .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
     .filter-btn {
@@ -122,15 +170,24 @@
     .badge-rejected { background: #b91c1c; }
     .entry-body { font-size: 0.92rem; }
     .meta { margin-top: 0.4rem; font-size: 0.82rem; color: var(--muted); }
-    .empty { color: var(--muted); font-style: italic; padding: 1rem 0; }
+    .empty { color: var(--muted); font-style: italic; padding: 0.5rem 0; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; }
   </style>
 </head>
 <body>
   <header>
-    <h1>sevstack-gate Audit Timeline</h1>
-    <span class="readonly-pill">READ-ONLY</span>
+    <h1>sevstack-gate Audit Timeline &amp; Live SLO Monitor</h1>
+    <span class="readonly-pill">READ-ONLY · ZERO-LLM POLLER</span>
   </header>
   <main>
+    <section class="live-panel" id="live-panel">
+      <div class="live-head">
+        <h2>Real-Time Telemetry &amp; Spec Gate (slo.json)</h2>
+        <span id="live-health-pill" class="readonly-pill">STATIC MODE</span>
+      </div>
+      <div id="live-body" class="empty">Pass <code>-slo slo.json</code> to <code>sevstack-gate ui</code> for continuous real-time Prometheus / HTTP telemetry polling.</div>
+    </section>
+
     <section class="grid">
       <div class="card" id="close-card">
         <h2>Verify-Close Status</h2>
@@ -138,7 +195,7 @@
         <ul class="violations" id="close-violations"></ul>
       </div>
       <div class="card" id="pack-card">
-        <h2>Context Pack &amp; SLO</h2>
+        <h2>Context Pack &amp; Case SLO</h2>
         <div id="pack-details" class="empty">No context pack provided.</div>
       </div>
     </section>
@@ -160,6 +217,61 @@
       return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
+    }
+
+    function renderLive(live) {
+      const pill = document.getElementById("live-health-pill");
+      const body = document.getElementById("live-body");
+      if (!live) {
+        pill.className = "readonly-pill";
+        pill.textContent = "STATIC MODE";
+        body.className = "empty";
+        body.innerHTML = 'Pass <code>-slo slo.json</code> to <code>sevstack-gate ui</code> for continuous real-time Prometheus / HTTP telemetry polling.';
+        return;
+      }
+      const health = live.health || "blind";
+      pill.className = `health-pill health-${esc(health)}`;
+      pill.textContent = health === "blind" ? "BLIND / ABSENT" : health.toUpperCase();
+
+      const slo = live.slo || {};
+      const sli = live.sli || {};
+      const auto = live.autonomy || {};
+      const validRate = live.valid_events_rate != null ? `${live.valid_events_rate}/s` : "-";
+      const missing = (live.missing_signals || []).join(", ");
+
+      const banner = live.needs_agent
+        ? `<div class="wake-banner"><strong>Agent Action Needed (${esc(live.recommended_skill || "/sevstack:ic-mode")})</strong>: ${esc(live.reason)}</div>`
+        : `<div class="standby-note">Go real-time watch active (0 LLM tokens used) — ${esc(live.reason)}</div>`;
+
+      const specRows = [
+        ["Service", live.service || "-"],
+        ["Spec Source (./docs)", live.spec_ref || "-"],
+        ["CUJ", live.cuj || "-"],
+        ["Objective / Window", `${slo.objective ?? "-"}% (${live.window || "-"})`],
+        ["SLI Good Events", sli.good_events || "-"],
+        ["SLI Valid Events", sli.valid_events || "-"]
+      ];
+      const runtimeRows = [
+        ["Error Budget Remaining", `${slo.error_budget_remaining_pct ?? "-"}%`],
+        ["Burn Rate (1h / 6h)", `${slo.burn_rate_1h ?? "-"}x / ${slo.burn_rate_6h ?? "-"}x`],
+        ["Valid Events Rate", validRate],
+        ["Change-Risk Gate", `${auto.level || "-"} (human gate: ${auto.requires_human_gate ? "yes" : "no"})`],
+        ["Telemetry Source", `${live.provider || "-"} @ ${live.source || "-"}`],
+        ["Observed At (TTL)", `${live.observed_at || "-"} (${live.ttl_seconds || 0}s)`]
+      ];
+      if (missing) {
+        runtimeRows.push(["Missing / Absent Signals", missing]);
+      }
+
+      const renderKV = (rows) => rows.map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+      body.className = "";
+      body.innerHTML = `
+        ${banner}
+        <div class="grid" style="margin-bottom:0;">
+          <div>${renderKV(specRows)}</div>
+          <div>${renderKV(runtimeRows)}</div>
+        </div>
+      `;
     }
 
     function renderClose(closeRes) {
@@ -261,6 +373,7 @@
       fetch("/api/audit")
         .then((res) => res.json())
         .then((data) => {
+          renderLive(data.live_status);
           renderClose(data.close_result);
           renderPack(data.context_pack);
           allEntries = data.entries || [];

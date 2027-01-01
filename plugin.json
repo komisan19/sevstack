@@ -15,6 +15,7 @@
     "change-risk",
     "sli",
     "slo",
+    "otel",
     "error-budget"
   ],
   "rules": [

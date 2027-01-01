@@ -1,25 +1,31 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/komisan19/sevstack/internal/gate"
 )
 
 const (
-	exitOK    = 0
-	exitError = 1
+	exitOK     = 0
+	exitError  = 1
+	exitBreach = 2
 )
+
+var errAgentAttentionRequired = errors.New("live telemetry threshold breached: agent attention required")
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: sevstack-gate <pack|ledger|gate|verify-close|hook|eval|ui> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: sevstack-gate <watch|ui|pack|ledger|gate|verify-close|hook|lifecycle-hook|eval> [flags]")
 		os.Exit(exitError)
 	}
 	subcommand := os.Args[1]
@@ -27,6 +33,8 @@ func main() {
 
 	var err error
 	switch subcommand {
+	case "watch":
+		err = runWatch(args)
 	case "pack":
 		err = runPack(args)
 	case "ledger":
@@ -37,6 +45,8 @@ func main() {
 		err = runVerifyClose(args)
 	case "hook":
 		err = runHook(args)
+	case "lifecycle-hook":
+		err = runLifecycleHook()
 	case "eval":
 		err = runEval(args)
 	case "ui":
@@ -46,14 +56,96 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		if errors.Is(err, errAgentAttentionRequired) {
+			os.Exit(exitBreach)
+		}
 		os.Exit(exitError)
 	}
 	os.Exit(exitOK)
 }
 
+func runLifecycleHook() error {
+	out, err := gate.EvaluateLifecycleHook(context.Background(), nil, os.Stdin, time.Now().UTC())
+	if err != nil {
+		_, _ = os.Stdout.Write([]byte("{}\n"))
+		return nil
+	}
+	_, err = os.Stdout.Write(append(out, '\n'))
+	return err
+}
+
+func runWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
+	sloPath := fs.String("slo", "slo.json", "path to slo.json specification")
+	promOverride := fs.String("prom", "", "optional override for telemetry.endpoint")
+	ledgerPath := fs.String("ledger", "", "optional path to ledger.jsonl to record live evidence")
+	recordAll := fs.Bool("record-all", false, "record evidence on every poll instead of health transitions only")
+	interval := fs.Duration("interval", 0, "poll interval (defaults to slo.json poll_interval_seconds or 15s)")
+	once := fs.Bool("once", false, "poll once, print LiveStatus JSON, and exit")
+	exitOnBreach := fs.Bool("exit-on-breach", false, "exit with code 2 when needs_agent is true")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	monitor := gate.NewLiveMonitor(*sloPath, *promOverride, *ledgerPath, *recordAll, nil)
+	if *once {
+		status := monitor.PollOnce(ctx, time.Now().UTC())
+		if err := writeJSON(status); err != nil {
+			return err
+		}
+		if *exitOnBreach && status.NeedsAgent {
+			return fmt.Errorf("%w (%s: %s)", errAgentAttentionRequired, status.RecommendedSkill, status.Reason)
+		}
+		return nil
+	}
+
+	pollEvery := *interval
+	if pollEvery <= 0 {
+		if spec, err := gate.LoadSLOFile(*sloPath); err == nil && spec.Telemetry != nil && spec.Telemetry.PollIntervalSeconds > 0 {
+			pollEvery = time.Duration(spec.Telemetry.PollIntervalSeconds) * time.Second
+		} else {
+			pollEvery = time.Duration(gate.DefaultPollSec) * time.Second
+		}
+	}
+
+	enc := json.NewEncoder(os.Stdout)
+	pollAndEmit := func(now time.Time) error {
+		status := monitor.PollOnce(ctx, now)
+		if err := enc.Encode(status); err != nil {
+			return err
+		}
+		if *exitOnBreach && status.NeedsAgent {
+			return fmt.Errorf("%w (%s: %s)", errAgentAttentionRequired, status.RecommendedSkill, status.Reason)
+		}
+		return nil
+	}
+
+	if err := pollAndEmit(time.Now().UTC()); err != nil {
+		return err
+	}
+	ticker := time.NewTicker(pollEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case t := <-ticker.C:
+			if err := pollAndEmit(t.UTC()); err != nil {
+				return err
+			}
+		}
+	}
+}
+
 func runPack(args []string) error {
 	fs := flag.NewFlagSet("pack", flag.ContinueOnError)
 	inputPath := fs.String("input", "", "path to pack input JSON")
+	sloPath := fs.String("slo", "", "optional path to slo.json for live telemetry hydration")
+	promOverride := fs.String("prom", "", "optional override for telemetry.endpoint")
+	live := fs.Bool("live", false, "query live telemetry from slo.json before computing autonomy")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -64,7 +156,29 @@ func runPack(args []string) error {
 	if err != nil {
 		return err
 	}
-	pack, err := gate.SynthesizeContextPack(raw, time.Now().UTC())
+	now := time.Now().UTC()
+	if *live {
+		targetSLO := *sloPath
+		if strings.TrimSpace(targetSLO) == "" {
+			targetSLO = "slo.json"
+		}
+		spec, err := gate.LoadSLOFile(targetSLO)
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(*promOverride) != "" {
+			if spec.Telemetry == nil {
+				spec.Telemetry = &gate.TelemetryConfig{}
+			}
+			spec.Telemetry.Endpoint = *promOverride
+		}
+		pack, _, err := gate.SynthesizeLiveContextPack(context.Background(), nil, raw, spec, now)
+		if err != nil {
+			return err
+		}
+		return writeJSON(pack)
+	}
+	pack, err := gate.SynthesizeContextPack(raw, now)
 	if err != nil {
 		return err
 	}
@@ -203,9 +317,9 @@ func runEval(args []string) error {
 		}
 	}
 	return writeJSON(map[string]any{
-		"cases_dir":   *casesDir,
-		"case_count":  count,
-		"hint":        "run `go test -v ./eval/...` for full deterministic 4-metric evaluation",
+		"cases_dir":  *casesDir,
+		"case_count": count,
+		"hint":       "run `go test -v ./eval/...` for full deterministic 4-metric evaluation",
 	})
 }
 
@@ -213,12 +327,25 @@ func runUI(args []string) error {
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	ledgerPath := fs.String("ledger", "ledger.jsonl", "path to ledger.jsonl")
 	packPath := fs.String("pack", "", "optional path to context pack JSON")
+	sloPath := fs.String("slo", "", "optional path to slo.json for live real-time polling")
+	promOverride := fs.String("prom", "", "optional override for telemetry.endpoint")
+	interval := fs.Duration("interval", 0, "live poll interval (defaults to slo.json poll_interval_seconds or 15s)")
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "sevstack-gate read-only audit UI listening on http://%s\n", *addr)
-	return gate.ServeUI(*addr, *ledgerPath, *packPath)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	fmt.Fprintf(os.Stderr, "sevstack-gate read-only monitor & audit UI listening on http://%s\n", *addr)
+	return gate.ServeUIWithOptions(ctx, gate.UIOptions{
+		Addr:         *addr,
+		LedgerPath:   *ledgerPath,
+		PackPath:     *packPath,
+		SLOPath:      *sloPath,
+		PromOverride: *promOverride,
+		PollInterval: *interval,
+	})
 }
 
 func splitCSV(raw string) []string {

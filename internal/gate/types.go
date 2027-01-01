@@ -41,17 +41,87 @@ const (
 	ErrorBudgetFreeze = 0.0
 	ErrorBudgetLow    = 20.0
 	DefaultTTLSeconds = 300
+	DefaultPollSec    = 15
 	MinRationaleLen   = 10
 	RedactedValue     = "[REDACTED]"
+
+	HealthHealthy  = "healthy"
+	HealthDegraded = "degraded"
+	HealthCritical = "critical"
+	HealthBlind    = "blind"
+
+	ProviderPrometheus = "prometheus"
+	ProviderHTTPJSON   = "http-json"
 )
 
-// SLO represents service level objective telemetry for autonomy decisions.
+// SLIDefinition documents the normative CUJ SLI specification derived from ./docs.
+type SLIDefinition struct {
+	GoodEvents  string `json:"good_events,omitempty"`
+	ValidEvents string `json:"valid_events,omitempty"`
+}
+
+// ErrorBudgetPolicy defines release gating thresholds in slo.json.
+type ErrorBudgetPolicy struct {
+	GuardrailsBelowPct float64 `json:"guardrails_below_pct,omitempty"`
+	FreezeAtPct        float64 `json:"freeze_at_pct,omitempty"`
+}
+
+// TelemetryQueries maps live SLI/burn-rate metrics to PromQL expressions or JSON keys.
+type TelemetryQueries struct {
+	BurnRate1h              string `json:"burn_rate_1h,omitempty"`
+	BurnRate6h              string `json:"burn_rate_6h,omitempty"`
+	ErrorBudgetRemainingPct string `json:"error_budget_remaining_pct,omitempty"`
+	GoodRatio1h             string `json:"good_ratio_1h,omitempty"`
+	GoodRatio6h             string `json:"good_ratio_6h,omitempty"`
+	GoodRatioWindow         string `json:"good_ratio_window,omitempty"`
+	ValidEventsRate         string `json:"valid_events_rate,omitempty"`
+}
+
+// TelemetryConfig configures zero-LLM live metric polling in sevstack-gate.
+type TelemetryConfig struct {
+	Provider            string           `json:"provider,omitempty"`
+	Endpoint            string           `json:"endpoint,omitempty"`
+	PollIntervalSeconds int              `json:"poll_interval_seconds,omitempty"`
+	TTLSeconds          int              `json:"ttl_seconds,omitempty"`
+	Queries             TelemetryQueries `json:"queries,omitempty"`
+}
+
+// SLO represents service level objective specification and telemetry for autonomy decisions.
 type SLO struct {
-	Service                 string  `json:"service"`
-	Objective               float64 `json:"objective"`
-	ErrorBudgetRemainingPct float64 `json:"error_budget_remaining_pct"`
-	BurnRate1h              float64 `json:"burn_rate_1h"`
-	BurnRate6h              float64 `json:"burn_rate_6h"`
+	Service                 string             `json:"service"`
+	Objective               float64            `json:"objective"`
+	ErrorBudgetRemainingPct float64            `json:"error_budget_remaining_pct"`
+	BurnRate1h              float64            `json:"burn_rate_1h"`
+	BurnRate6h              float64            `json:"burn_rate_6h"`
+	Window                  string             `json:"window,omitempty"`
+	CUJ                     string             `json:"cuj,omitempty"`
+	SpecRef                 string             `json:"spec_ref,omitempty"`
+	SLI                     *SLIDefinition     `json:"sli,omitempty"`
+	ErrorBudgetPolicy       *ErrorBudgetPolicy `json:"error_budget_policy,omitempty"`
+	Telemetry               *TelemetryConfig   `json:"telemetry,omitempty"`
+}
+
+// LiveStatus captures a deterministic real-time telemetry evaluation from sevstack-gate.
+type LiveStatus struct {
+	Service          string             `json:"service"`
+	SpecRef          string             `json:"spec_ref,omitempty"`
+	CUJ              string             `json:"cuj,omitempty"`
+	Window           string             `json:"window,omitempty"`
+	SLI              *SLIDefinition     `json:"sli,omitempty"`
+	ObservedAt       time.Time          `json:"observed_at"`
+	TTLSeconds       int                `json:"ttl_seconds"`
+	Fresh            bool               `json:"fresh"`
+	Source           string             `json:"source"`
+	Provider         string             `json:"provider"`
+	Health           string             `json:"health"`
+	Reason           string             `json:"reason"`
+	SLO              SLO                `json:"slo"`
+	ValidEventsRate  *float64           `json:"valid_events_rate,omitempty"`
+	Autonomy         AutonomyPolicy     `json:"autonomy"`
+	NeedsAgent       bool               `json:"needs_agent"`
+	RecommendedSkill string             `json:"recommended_skill,omitempty"`
+	MissingSignals   []string           `json:"missing_signals,omitempty"`
+	Measurements     map[string]float64 `json:"measurements,omitempty"`
 }
 
 // AutonomyPolicy defines the computed operational boundaries for a case.

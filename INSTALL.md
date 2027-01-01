@@ -19,9 +19,9 @@ git clone https://github.com/komisan19/sevstack.git
 
 Link or load the cloned directory in your agent's plugin directory (for example, `~/.gemini/config/plugins/sevstack` or `~/.claude/plugins/sevstack`).
 
-## 2. Build `sevstack-gate` (Optional but Recommended)
+## 2. Go Control Plane (`sevstack-gate`)
 
-Requires Go 1.25+ (zero external dependencies, standard library only):
+Requires Go 1.24+ (zero external dependencies, standard library only). `sevstack` automatically builds `sevstack-gate` on first prompt/hook execution via `./scripts/sevstack-gate.sh`, or you can install it globally:
 
 ```bash
 go build -o ~/.local/bin/sevstack-gate ./cmd/sevstack-gate

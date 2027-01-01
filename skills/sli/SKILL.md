@@ -1,7 +1,6 @@
 ---
 name: sli
-description: Direct entry for designing CUJ, SLI, SLO, Error Budget Policy, and generating slo.json. Use for /sevstack:sli.
-disable-model-invocation: true
+description: Direct entry for designing CUJ, SLI, SLO, Error Budget Policy, and generating slo.json grounded in ./docs specs. Activate for /sevstack:sli or natural-language prompts asking to define SLIs/SLOs, error budgets, or scaffold slo.json (e.g. "design SLOs", "SLOを設計して", "create slo.json").
 ---
 
 # /sevstack:sli
