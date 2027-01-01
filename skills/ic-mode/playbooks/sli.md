@@ -10,9 +10,13 @@ Design user-facing reliability indicators and output an `slo.json` file that `se
 
 ## Workflow
 
+### 0. Inspect Specs, Docs, and Codebase (Read-Only)
+- Check `./docs`, `README.md`, design docs, PRDs, API specs (e.g., OpenAPI/proto), routing, and monitoring configuration first to extract documented CUJs, non-functional requirements, and existing metrics.
+- Summarize what is verified (**Fact**) vs. missing (**Unknown**).
+
 ### 1. Identify Critical User Journeys (CUJs)
-- Narrow down to 1-3 user journeys that matter most (e.g., login, checkout completion, search).
-- Verify actual endpoints or events in the codebase, routing, or monitoring configuration. Do not guess.
+- Narrow down to 1-3 user journeys that matter most (e.g., login, checkout completion, search), grounded in the specs or codebase.
+- If specs/docs are missing or key details (target service, primary CUJs, acceptable latency/error rates, measurement sources) are unclear, do not guess—discuss interactively with the user to align before drafting `slo.json`.
 
 ### 2. Define Service Level Indicators (SLIs)
 - Express each SLI as `good events / valid events` (availability, latency, freshness, correctness).
