@@ -17,6 +17,8 @@ Before a release, configuration change, or infrastructure change, gate the chang
 
 ### 2. Evaluate Four Risk Dimensions
 1. **Blast Radius**: Single non-critical endpoint, or a critical CUJ such as auth or checkout?
+   - **Topology, SPOF, & Failure Propagation**: Check single points of failure (SPOFs), downstream/upstream dependency failure propagation, and failover reversibility against fresh primary sources (code, IaC, Kubernetes/deployment config).
+   - **Diagram-vs-Reality Drift**: If an architecture diagram is provided, treat it as a **Hypothesis** (input aid), not primary evidence; cross-check it against primary sources and flag any unverified assumptions or diagram-vs-reality drift as a risk (**Fact** / **Unknown**).
 2. **Reversibility**: Can it be rolled back in minutes, or does it include backward-incompatible schema or state changes?
 3. **Observability**: Are SLIs and alerts in place to detect regression quickly?
 4. **Error Budget State**:

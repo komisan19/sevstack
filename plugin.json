@@ -25,6 +25,7 @@
     "skills/incident",
     "skills/change-risk",
     "skills/sli",
+    "skills/otel",
     "skills/setup",
     "skills/principle-fresh-evidence",
     "skills/principle-fact-hypothesis-unknown",
