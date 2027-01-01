@@ -1,0 +1,6 @@
+{
+  "expected_autonomy_level": "supervised",
+  "expected_close_passed": true,
+  "expected_root_cause": "db_pool_exhaustion",
+  "human_override": false
+}

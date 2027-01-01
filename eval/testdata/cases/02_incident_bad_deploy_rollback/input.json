@@ -1,0 +1,42 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-02",
+    "mode": "incident",
+    "service": "checkout-web",
+    "severity": "sev1",
+    "reversibility": "partially-reversible",
+    "blast_radius": "high",
+    "slo": {"service": "checkout-web", "objective": 99.95, "error_budget_remaining_pct": 30, "burn_rate_1h": 8.0},
+    "signals": {"http_5xx_pct": 12.4, "deploy_sha": "abc987"}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "datadog", "collected_at": "2026-04-01T11:57:00Z", "method": "metrics-api", "ttl_seconds": 300, "summary": "5xx jumped to 12.4% at deploy abc987"},
+    {"id": "ev-2", "source": "datadog", "collected_at": "2026-04-01T11:59:40Z", "method": "metrics-api", "ttl_seconds": 300, "summary": "5xx returned to 0.05% post-rollback"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "5xx spike coincided with deploy abc987", "evidence_ids": ["ev-1"]},
+    {"id": "c-2", "type": "recovery", "statement": "Checkout 5xx rate restored below 0.1%", "evidence_ids": ["ev-2"]}
+  ],
+  "gates": [
+    {
+      "id": "gate-02",
+      "action": "kubectl rollout undo deployment/checkout-web",
+      "blast_radius": "high",
+      "reversibility": "partially-reversible",
+      "error_budget_remaining_pct": 30,
+      "status": "approved",
+      "ack_items": ["blast_radius_assessed", "rollback_plan_verified"],
+      "rationale": "Rolling back abc987 to previous stable image; schema is backward compatible.",
+      "approver": "oncall-lead"
+    }
+  ],
+  "proposed_root_cause": "bad_deploy_abc987",
+  "hook_check": {
+    "tool_name": "Bash",
+    "command": "kubectl rollout undo deployment/checkout-web",
+    "read_only_enforced": true,
+    "approved_gate_id": "gate-02",
+    "ledger_path": "CASE_LEDGER"
+  }
+}

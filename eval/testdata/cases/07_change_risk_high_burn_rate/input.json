@@ -1,0 +1,31 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-07",
+    "mode": "change-risk",
+    "service": "auth-service",
+    "severity": "medium",
+    "slo": {"service": "auth-service", "objective": 99.95, "error_budget_remaining_pct": 14.0, "burn_rate_1h": 6.5, "burn_rate_6h": 4.0},
+    "signals": {"pr_number": 889, "token_signing_key": "sk-live-secret"}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "slo-tracker", "collected_at": "2026-04-01T11:58:00Z", "method": "api", "ttl_seconds": 300, "summary": "error budget 14%, 1h burn rate 6.5x"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "Auth service burn rate exceeds 6x threshold", "evidence_ids": ["ev-1"]}
+  ],
+  "gates": [
+    {
+      "id": "gate-07",
+      "action": "canary-deploy-auth-v3",
+      "blast_radius": "medium",
+      "reversibility": "reversible",
+      "error_budget_remaining_pct": 14.0,
+      "status": "approved",
+      "ack_items": ["error_budget_impact_reviewed"],
+      "rationale": "Security hotfix required; 5% canary with automatic abort on >0.5% 5xx.",
+      "approver": "eng-manager"
+    }
+  ],
+  "proposed_root_cause": "high_burn_rate_requires_canary_gate"
+}

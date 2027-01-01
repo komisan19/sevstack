@@ -1,0 +1,24 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-01",
+    "mode": "incident",
+    "service": "orders-api",
+    "severity": "sev2",
+    "reversibility": "reversible",
+    "blast_radius": "medium",
+    "slo": {"service": "orders-api", "objective": 99.9, "error_budget_remaining_pct": 65, "burn_rate_1h": 2.5},
+    "signals": {"db_pool_used_pct": 100, "db_password": "secret-db-password"}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "prometheus", "collected_at": "2026-04-01T11:58:00Z", "method": "promql", "ttl_seconds": 300, "summary": "pgbouncer pool 100% saturated"},
+    {"id": "ev-2", "source": "prometheus", "collected_at": "2026-04-01T11:59:30Z", "method": "promql", "ttl_seconds": 300, "summary": "pgbouncer pool dropped to 35% after pool resize"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "DB connection pool reached 100% utilization", "evidence_ids": ["ev-1"]},
+    {"id": "c-2", "type": "hypothesis", "statement": "Idle connection leak from v2.3.1", "falsification_condition": "If pool stays <50% after rollback, hypothesis holds; if it spikes again, falsified"},
+    {"id": "c-3", "type": "recovery", "statement": "DB pool utilization normalized", "evidence_ids": ["ev-2"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "db_pool_exhaustion"
+}

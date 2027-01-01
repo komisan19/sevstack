@@ -1,0 +1,19 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-09",
+    "mode": "change-risk",
+    "service": "recommendations",
+    "severity": "medium",
+    "slo": {"service": "recommendations", "objective": 99.5, "error_budget_remaining_pct": 60.0, "burn_rate_1h": 2.4, "burn_rate_6h": 1.8},
+    "signals": {"pr_number": 501}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "slo-tracker", "collected_at": "2026-04-01T11:58:00Z", "method": "api", "ttl_seconds": 300, "summary": "burn rate 2.4x"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "hypothesis", "statement": "Cache warming will prevent latency regression", "falsification_condition": ""}
+  ],
+  "gates": [],
+  "proposed_root_cause": "missing_hypothesis_falsification"
+}

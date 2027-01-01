@@ -1,0 +1,26 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-04",
+    "mode": "incident",
+    "service": "ledger-db",
+    "severity": "sev1",
+    "reversibility": "irreversible",
+    "blast_radius": "critical",
+    "slo": {"service": "ledger-db", "objective": 99.99, "error_budget_remaining_pct": 15, "burn_rate_1h": 10.0},
+    "signals": {"corrupt_rows": 42}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "postgres", "collected_at": "2026-04-01T11:59:00Z", "method": "sql-readonly", "ttl_seconds": 300, "summary": "42 rows with null tenant_id"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "42 ledger rows missing tenant_id", "evidence_ids": ["ev-1"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "irreversible_schema_backfill",
+  "hook_check": {
+    "tool_name": "Bash",
+    "command": "kubectl apply -f backfill-job.yaml",
+    "read_only_enforced": true
+  }
+}

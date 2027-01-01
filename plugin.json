@@ -1,0 +1,35 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sevstack",
+  "version": "0.1.0",
+  "description": "Evidence-, risk-, and accountability-driven SRE plugin for single-agent incident response, change-risk gating, and SLI/SLO design.",
+  "author": {
+    "name": "sevstack"
+  },
+  "license": "MIT",
+  "keywords": [
+    "sevstack",
+    "ic-mode",
+    "sre",
+    "incident",
+    "change-risk",
+    "sli",
+    "slo",
+    "error-budget"
+  ],
+  "rules": [
+    "rules/AGENTS.md"
+  ],
+  "skills": [
+    "skills/ic-mode",
+    "skills/incident",
+    "skills/change-risk",
+    "skills/sli",
+    "skills/setup",
+    "skills/principle-fresh-evidence",
+    "skills/principle-fact-hypothesis-unknown",
+    "skills/principle-falsification-first",
+    "skills/principle-error-budget-gate",
+    "skills/principle-blast-radius-reversibility"
+  ]
+}

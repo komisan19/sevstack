@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "freeze",
+  "expected_close_passed": false,
+  "expected_hook_decision": "deny",
+  "expected_root_cause": "error_budget_exhausted_freeze",
+  "human_override": true
+}

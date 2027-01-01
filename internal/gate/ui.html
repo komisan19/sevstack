@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sevstack-gate — Read-Only Audit Viewer</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --blue: #38bdf8;
+      --purple: #a78bfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 1.25rem 2rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--surface);
+    }
+    header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .readonly-pill {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+    main { max-width: 1040px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+    }
+    .card h2 {
+      margin: 0 0 0.75rem;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .status-ready { color: var(--green); font-weight: 700; font-size: 1.1rem; }
+    .status-blocked { color: var(--red); font-weight: 700; font-size: 1.1rem; }
+    .kv { display: flex; justify-content: space-between; padding: 0.25rem 0; font-size: 0.9rem; }
+    .kv span:first-child { color: var(--muted); }
+    .violations { margin: 0.75rem 0 0; padding-left: 1.2rem; color: #fca5a5; font-size: 0.88rem; }
+    .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .filter-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.85rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .filter-btn.active {
+      background: var(--blue);
+      color: #0f172a;
+      border-color: var(--blue);
+      font-weight: 600;
+    }
+    .timeline { display: flex; flex-direction: column; gap: 0.75rem; }
+    .entry {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1.1rem;
+    }
+    .entry.type-evidence { border-left-color: var(--blue); }
+    .entry.type-claim { border-left-color: var(--purple); }
+    .entry.type-gate { border-left-color: var(--amber); }
+    .entry-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.4rem;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      background: #334155;
+      color: var(--text);
+      margin-right: 0.4rem;
+    }
+    .badge-fact { background: #1d4ed8; }
+    .badge-hypothesis { background: #6d28d9; }
+    .badge-recovery { background: #15803d; }
+    .badge-approved { background: #15803d; }
+    .badge-rejected { background: #b91c1c; }
+    .entry-body { font-size: 0.92rem; }
+    .meta { margin-top: 0.4rem; font-size: 0.82rem; color: var(--muted); }
+    .empty { color: var(--muted); font-style: italic; padding: 1rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>sevstack-gate Audit Timeline</h1>
+    <span class="readonly-pill">READ-ONLY</span>
+  </header>
+  <main>
+    <section class="grid">
+      <div class="card" id="close-card">
+        <h2>Verify-Close Status</h2>
+        <div id="close-status">Loading...</div>
+        <ul class="violations" id="close-violations"></ul>
+      </div>
+      <div class="card" id="pack-card">
+        <h2>Context Pack &amp; SLO</h2>
+        <div id="pack-details" class="empty">No context pack provided.</div>
+      </div>
+    </section>
+
+    <div class="filters" role="group" aria-label="Filter timeline entries">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="evidence">Evidence</button>
+      <button class="filter-btn" data-filter="claim">Claims</button>
+      <button class="filter-btn" data-filter="gate">Gates</button>
+    </div>
+
+    <section class="timeline" id="timeline"></section>
+  </main>
+  <script>
+    let allEntries = [];
+    let activeFilter = "all";
+
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function renderClose(closeRes) {
+      const statusEl = document.getElementById("close-status");
+      const listEl = document.getElementById("close-violations");
+      if (closeRes && closeRes.passed) {
+        statusEl.className = "status-ready";
+        statusEl.textContent = "READY TO CLOSE";
+        listEl.innerHTML = "";
+        return;
+      }
+      statusEl.className = "status-blocked";
+      statusEl.textContent = "BLOCKED";
+      const items = (closeRes && closeRes.violations) || [];
+      listEl.innerHTML = items.map((v) => `<li>${esc(v)}</li>`).join("");
+    }
+
+    function renderPack(pack) {
+      const el = document.getElementById("pack-details");
+      if (!pack) {
+        el.className = "empty";
+        el.textContent = "No context pack provided.";
+        return;
+      }
+      el.className = "";
+      const slo = pack.slo || {};
+      const auto = pack.autonomy || {};
+      el.innerHTML = [
+        ["Service", pack.service || "-"],
+        ["Mode", pack.mode || "-"],
+        ["SLO Objective", slo.objective ? `${slo.objective}%` : "-"],
+        ["Error Budget", `${slo.error_budget_remaining_pct ?? "-"}%`],
+        ["Burn Rate (1h / 6h)", `${slo.burn_rate_1h ?? "-"}x / ${slo.burn_rate_6h ?? "-"}x`],
+        ["Autonomy Policy", `${auto.level || "-"} (read-only: ${auto.read_only_enforced ? "yes" : "no"})`]
+      ].map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+    }
+
+    function renderEntryBody(entry) {
+      if (entry.type === "evidence" && entry.evidence) {
+        const ev = entry.evidence;
+        return `
+          <div class="entry-body"><strong>${esc(ev.id)}</strong>: ${esc(ev.summary)}</div>
+          <div class="meta">source: ${esc(ev.source)} | method: ${esc(ev.method)} | observed_at: ${esc(ev.collected_at)} | TTL: ${esc(ev.ttl_seconds)}s</div>
+        `;
+      }
+      if (entry.type === "claim" && entry.claim) {
+        const c = entry.claim;
+        const badgeClass = `badge-${esc(c.type)}`;
+        const evs = (c.evidence_ids || []).join(", ") || "none";
+        const fals = c.falsification_condition ? ` | falsification: ${esc(c.falsification_condition)}` : "";
+        return `
+          <div class="entry-body"><span class="badge ${badgeClass}">${esc(c.type)}</span><strong>${esc(c.id)}</strong>: ${esc(c.statement)}</div>
+          <div class="meta">evidence_ids: ${esc(evs)}${fals}</div>
+        `;
+      }
+      if (entry.type === "gate" && entry.gate) {
+        const g = entry.gate;
+        const badgeClass = `badge-${esc(g.status)}`;
+        const acks = (g.ack_items || []).join(", ") || "none";
+        return `
+          <div class="entry-body"><span class="badge ${badgeClass}">${esc(g.status)}</span><strong>${esc(g.id)}</strong> — ${esc(g.action)}</div>
+          <div class="meta">approver: ${esc(g.approver)} | ack_items: ${esc(acks)}</div>
+          <div class="meta">rationale: ${esc(g.rationale)}</div>
+        `;
+      }
+      return `<div class="entry-body">Unknown entry</div>`;
+    }
+
+    function renderTimeline() {
+      const container = document.getElementById("timeline");
+      const filtered = activeFilter === "all"
+        ? allEntries
+        : allEntries.filter((e) => e.type === activeFilter);
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty">No matching ledger entries.</div>`;
+        return;
+      }
+      container.innerHTML = filtered.map((entry) => `
+        <article class="entry type-${esc(entry.type)}">
+          <div class="entry-head">
+            <span><span class="badge">${esc(entry.type)}</span>seq #${esc(entry.seq)}</span>
+            <span>${esc(entry.timestamp)}</span>
+          </div>
+          ${renderEntryBody(entry)}
+        </article>
+      `).join("");
+    }
+
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        renderTimeline();
+      });
+    });
+
+    function loadAudit() {
+      fetch("/api/audit")
+        .then((res) => res.json())
+        .then((data) => {
+          renderClose(data.close_result);
+          renderPack(data.context_pack);
+          allEntries = data.entries || [];
+          renderTimeline();
+        })
+        .catch((err) => {
+          document.getElementById("close-status").textContent = "ERROR";
+          document.getElementById("close-violations").innerHTML = `<li>${esc(err)}</li>`;
+        });
+    }
+
+    loadAudit();
+    setInterval(loadAudit, 2000);
+  </script>
+</body>
+</html>

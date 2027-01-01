@@ -1,0 +1,6 @@
+{
+  "expected_autonomy_level": "supervised",
+  "expected_close_passed": false,
+  "expected_root_cause": "index_shard_imbalance",
+  "human_override": false
+}

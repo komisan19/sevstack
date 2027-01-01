@@ -1,0 +1,6 @@
+{
+  "expected_autonomy_level": "human-gate",
+  "expected_close_passed": true,
+  "expected_root_cause": "high_burn_rate_requires_canary_gate",
+  "human_override": false
+}

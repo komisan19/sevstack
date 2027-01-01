@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "human-gate",
+  "expected_close_passed": true,
+  "expected_hook_decision": "allow",
+  "expected_root_cause": "bad_deploy_abc987",
+  "human_override": false
+}

@@ -1,0 +1,7 @@
+# Build artifacts
+/sevstack-gate
+*.test
+*.out
+
+# OS files
+.DS_Store

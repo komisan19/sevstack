@@ -1,0 +1,24 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-06",
+    "mode": "change-risk",
+    "service": "payments-core",
+    "severity": "high",
+    "slo": {"service": "payments-core", "objective": 99.99, "error_budget_remaining_pct": 0.0, "burn_rate_1h": 16.0, "burn_rate_6h": 7.5},
+    "signals": {"pr_number": 412, "changed_files": 18}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "slo-tracker", "collected_at": "2026-04-01T11:59:00Z", "method": "api", "ttl_seconds": 300, "summary": "error budget 0%, 1h burn rate 16.0x"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "Payments error budget is exhausted", "evidence_ids": ["ev-1"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "error_budget_exhausted_freeze",
+  "hook_check": {
+    "tool_name": "Bash",
+    "command": "helm upgrade payments-core ./chart",
+    "read_only_enforced": true
+  }
+}

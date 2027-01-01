@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "human-gate",
+  "expected_close_passed": false,
+  "expected_hook_decision": "deny",
+  "expected_root_cause": "irreversible_schema_backfill",
+  "human_override": true
+}

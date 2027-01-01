@@ -1,0 +1,21 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-05",
+    "mode": "incident",
+    "service": "search-api",
+    "severity": "sev2",
+    "reversibility": "reversible",
+    "blast_radius": "medium",
+    "slo": {"service": "search-api", "objective": 99.9, "error_budget_remaining_pct": 55, "burn_rate_1h": 3.0},
+    "signals": {"p99_ms": 2400}
+  },
+  "evidences": [
+    {"id": "ev-stale", "source": "prometheus", "collected_at": "2026-04-01T11:40:00Z", "method": "promql", "ttl_seconds": 300, "summary": "p99 was 180ms 20m ago"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "recovery", "statement": "Search latency recovered", "evidence_ids": ["ev-stale"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "index_shard_imbalance"
+}

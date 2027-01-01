@@ -1,0 +1,29 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "sevstack",
+  "owner": {
+    "name": "sevstack",
+    "url": "https://github.com/komisan19/sevstack"
+  },
+  "metadata": {
+    "description": "Evidence-, risk-, and accountability-driven SRE plugin for single-agent incident response, change-risk review, and SLI/SLO design.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "sevstack",
+      "source": "./",
+      "description": "SRE Incident Commander mode, incident triage, change-risk gating, and SLI/SLO authoring for Cursor, Antigravity, and Claude Code.",
+      "version": "0.1.0",
+      "keywords": [
+        "sre",
+        "incident",
+        "slo",
+        "sli",
+        "error-budget",
+        "change-risk",
+        "observability"
+      ]
+    }
+  ]
+}

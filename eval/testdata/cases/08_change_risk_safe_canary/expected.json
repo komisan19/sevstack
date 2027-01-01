@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "auto",
+  "expected_close_passed": true,
+  "expected_hook_decision": "allow",
+  "expected_root_cause": "safe_autonomous_rollout",
+  "human_override": false
+}

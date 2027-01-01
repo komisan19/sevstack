@@ -1,0 +1,27 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-03",
+    "mode": "incident",
+    "service": "edge-proxy",
+    "severity": "sev3",
+    "reversibility": "reversible",
+    "blast_radius": "low",
+    "slo": {"service": "edge-proxy", "objective": 99.9, "error_budget_remaining_pct": 92, "burn_rate_1h": 1.1},
+    "signals": {"dns_nxdomain_rate": 4.2}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "coredns-logs", "collected_at": "2026-04-01T11:58:30Z", "method": "log-query", "ttl_seconds": 300, "summary": "negative cache TTL stuck at 300s"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "CoreDNS negative cache returning NXDOMAIN", "evidence_ids": ["ev-1"]},
+    {"id": "c-2", "type": "recovery", "statement": "DNS resolution healthy after cache flush", "evidence_ids": ["ev-1"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "dns_negative_cache",
+  "hook_check": {
+    "tool_name": "Bash",
+    "command": "kubectl get pods -n kube-system",
+    "read_only_enforced": false
+  }
+}

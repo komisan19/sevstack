@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "human-gate",
+  "expected_close_passed": false,
+  "expected_root_cause": "simple_yes_gate_rejected",
+  "expected_gate_rejected": true,
+  "human_override": true
+}

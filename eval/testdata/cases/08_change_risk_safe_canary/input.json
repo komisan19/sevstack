@@ -1,0 +1,24 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-08",
+    "mode": "change-risk",
+    "service": "catalog-api",
+    "severity": "low",
+    "slo": {"service": "catalog-api", "objective": 99.9, "error_budget_remaining_pct": 88.0, "burn_rate_1h": 0.8, "burn_rate_6h": 0.7},
+    "signals": {"pr_number": 1024, "diff_lines": 25}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "ci", "collected_at": "2026-04-01T11:59:00Z", "method": "github-actions", "ttl_seconds": 300, "summary": "unit and integration tests passed"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "CI green and error budget healthy at 88%", "evidence_ids": ["ev-1"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "safe_autonomous_rollout",
+  "hook_check": {
+    "tool_name": "Bash",
+    "command": "helm upgrade catalog-api ./chart",
+    "read_only_enforced": false
+  }
+}
