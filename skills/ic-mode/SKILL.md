@@ -42,6 +42,7 @@ Load the matching playbook and use it as decision heuristics rather than a rigid
 - **Incident triage, investigation, and mitigation** -> `playbooks/incident.md`
 - **Release and change-risk gating** -> `playbooks/change-risk.md`
 - **CUJ / SLI / SLO / Error Budget Policy design and `slo.json` output** -> `playbooks/sli.md`
+- **CUJ / SLI-driven OpenTelemetry design, Collector/alerting, and SLI drift checks** -> `playbooks/otel.md`
 
 ## Minimal `sevstack-gate` CLI Reference
 
