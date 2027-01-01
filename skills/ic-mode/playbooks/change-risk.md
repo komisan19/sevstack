@@ -11,9 +11,9 @@ Before a release, configuration change, or infrastructure change, gate the chang
 ## Heuristics
 
 ### 1. Gather Change Facts (Read-Only)
-- Inspect the diff (code, configuration, migrations, infrastructure).
-- Check the target service's `slo.json` (if present) and current error budget and burn rate.
-- If `sevstack-gate` is available, run deterministic gating and record its output as a **Fact**.
+- Inspect the diff (code, configuration, migrations, infrastructure) and compare expected behavior against `./docs` (**Spec Truth**).
+- Check the target service's `slo.json` and query **live** error budget, burn rate, and telemetry liveness (never rely on stale static numbers saved in `slo.json`).
+- If `sevstack-gate` is available, run `sevstack-gate watch -slo slo.json -once` (or `sevstack-gate pack -input ... -slo slo.json -live`) and record its live status (`healthy` / `degraded` / `critical` / `blind`) as a primary **Fact**. Treat `blind` (`absent()` telemetry) as requiring human-gated guardrails or Hold.
 
 ### 2. Evaluate Four Risk Dimensions
 1. **Blast Radius**: Single non-critical endpoint, or a critical CUJ such as auth or checkout?

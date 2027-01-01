@@ -1,0 +1,25 @@
+{
+  "sevstack-prompt-telemetry": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./scripts/sevstack-gate.sh lifecycle-hook",
+        "timeout": 5
+      }
+    ]
+  },
+  "sevstack-infra-write-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./scripts/sevstack-gate.sh lifecycle-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

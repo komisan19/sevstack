@@ -1,7 +1,6 @@
 ---
 name: incident
-description: Direct entry for SRE incident triage, falsification-first investigation, and mitigation guided by reversibility and blast radius. Use for /sevstack:incident.
-disable-model-invocation: true
+description: Direct entry for SRE incident triage, falsification-first investigation, and mitigation guided by reversibility and blast radius. Activate for /sevstack:incident or natural-language prompts reporting errors, outages, latency spikes, or service degradations (e.g. "errors are spiking", "エラーが増えてる", "障害対応").
 ---
 
 # /sevstack:incident

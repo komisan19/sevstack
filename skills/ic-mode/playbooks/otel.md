@@ -39,18 +39,20 @@ Design CUJ/SLI-driven OpenTelemetry instrumentation, Collector pipelines, and al
   - Use tail sampling to retain 100% of error and slow-CUJ traces while downsampling normal traffic.
 - **Cardinality & Cost Guardrails**: Define metric attribute allowlists, drop unused high-cardinality labels in the Collector, and bound memory/queue sizes.
 
-### 4. Define Real-Time Burn-Rate & `absent()` SLI-Missing Alerts
+### 4. Define Real-Time Burn-Rate, `absent()` Alerts, & `sevstack-gate` Live Queries
 - **Multi-window, multi-burn-rate alerts** aligned to `slo.json` (`objective`, `window`, `burn_rate_1h`, `burn_rate_6h`):
   - **Fast burn (page)**: Short + medium windows (e.g., `5m` and `1h`) exceeding high burn-rate threshold (e.g., `14.4x` for a 30d window).
   - **Slow burn (ticket/warn)**: Medium + long windows (e.g., `30m` and `6h`) exceeding moderate burn-rate threshold (e.g., `6x`).
 - **SLI-missing (`absent()`) alerts**:
   - Alert when core `valid_events` or SLI metric series disappear (`absent(...)`) or drop unexpectedly to zero, catching broken exporters, Collector outages, or renamed metrics before silent blindness occurs.
+- **Wire `slo.json` `telemetry.queries` for `sevstack-gate watch` / `ui`**:
+  - Keep `telemetry.queries` (`good_ratio_1h`, `good_ratio_6h`, `good_ratio_window`, `valid_events_rate`) in `slo.json` synchronized with the exported OTel metric names so `sevstack-gate ui -slo slo.json` and `sevstack-gate watch` monitor live SLIs and `absent()` liveness continuously in Go without LLM polling.
 
-### 5. Spec-vs-Implementation SLI Drift Checks
-- Compare `slo.json` and `./docs` against actual code, Collector configs, and alert rules:
-  - Exported metric names, units, and attribute keys match alert queries and `slo.json`.
-  - Status-code classifications and latency thresholds match `good_events` / `valid_events`.
-  - Exclusions (health checks, client 4xx) are applied identically in spec, instrumentation, and queries.
+### 5. Spec-vs-Implementation SLI Drift Checks (`./docs` as Spec Truth)
+- Treat `./docs` as the normative specification; compare `./docs` and `slo.json` against actual code, Collector configs, alert rules, and `sevstack-gate watch -slo slo.json -once` output:
+  - Exported metric names, units, and attribute keys match alert queries and `slo.json` `telemetry.queries`.
+  - Status-code classifications and latency thresholds match `good_events` / `valid_events` in `./docs`.
+  - Exclusions (health checks, client 4xx) are applied identically in `./docs`, instrumentation, and queries.
   - Histogram buckets include the exact SLO latency threshold.
 - Report every finding strictly separated into **Fact** (with file/line or query evidence), **Hypothesis** (with falsification check), and **Unknown** (unverified runtime/backend state).
 

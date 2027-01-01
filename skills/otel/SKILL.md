@@ -1,7 +1,6 @@
 ---
 name: otel
-description: Direct entry for CUJ/SLI-driven OpenTelemetry observability design (Metric/Trace/Log schema, Semantic Conventions, Collector pipeline, burn-rate and SLI-missing alerts, and spec-vs-implementation drift checks). Use for /sevstack:otel.
-disable-model-invocation: true
+description: Direct entry for CUJ/SLI-driven OpenTelemetry observability design (Metric/Trace/Log schema, Semantic Conventions, Collector pipeline, burn-rate and SLI-missing alerts, and spec-vs-runtime drift checks). Activate for /sevstack:otel or natural-language prompts about OTel instrumentation, missing/blind telemetry, or observability drift.
 ---
 
 # /sevstack:otel
