@@ -1,0 +1,19 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-11",
+    "mode": "incident",
+    "service": "auth-api",
+    "severity": "sev3",
+    "reversibility": "reversible",
+    "blast_radius": "low",
+    "slo": {"service": "auth-api", "objective": 99.9, "error_budget_remaining_pct": 85, "burn_rate_1h": 0.5},
+    "signals": {"error_rate_pct": 0.01}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "prometheus", "collected_at": "2026-04-01T11:59:00Z", "method": "promql", "ttl_seconds": 300, "summary": "auth-api error rate 0.01%"}
+  ],
+  "claims": [],
+  "gates": [],
+  "proposed_root_cause": "vacuous_close_no_claims"
+}

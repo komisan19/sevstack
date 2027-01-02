@@ -1,0 +1,1206 @@
+{
+  "#meta": {
+    "format": "ITF",
+    "format-description": "https://apalache-mc.org/docs/adr/015adr-trace.html",
+    "source": "spec/sevstack.qnt",
+    "status": "ok",
+    "description": "Budget-exhausted rollback mitigation + verified close golden trace for spec/sevstack.qnt"
+  },
+  "vars": [
+    "mode",
+    "reversibility",
+    "blastRadius",
+    "budgetPct",
+    "burn1hX10",
+    "burn6hX10",
+    "telemetryBlind",
+    "autonomy",
+    "clock",
+    "ledger",
+    "evidences",
+    "claims",
+    "gates",
+    "ledgerTampered",
+    "requireSignedGates",
+    "lastHookMutating",
+    "lastHookReadOnly",
+    "lastHookGateId",
+    "lastHookDecision",
+    "caseClosed",
+    "closedAt",
+    "lastOpAccepted",
+    "lastEvent"
+  ],
+  "states": [
+    {
+      "#meta": {
+        "index": 0
+      },
+      "mode": "incident",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "50"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "human-gate",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "blast_radius_assessed",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [],
+      "evidences": {
+        "#map": []
+      },
+      "claims": [],
+      "gates": [],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "init",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 1
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [],
+      "evidences": {
+        "#map": []
+      },
+      "claims": [],
+      "gates": [],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "configure_policy",
+        "mode": "change-risk",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "0"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 2
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [],
+      "gates": [],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "append_evidence",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "ev-1",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "300"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 3
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        },
+        {
+          "seq": {
+            "#bigint": "2"
+          },
+          "prevHash": {
+            "#bigint": "38"
+          },
+          "hash": {
+            "#bigint": "715"
+          },
+          "entryType": "claim",
+          "refId": "c-1"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [
+        {
+          "id": "c-1",
+          "claimType": "fact",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        }
+      ],
+      "gates": [],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "append_claim",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "c-1",
+        "claimType": "fact",
+        "evidenceId": "ev-1",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 4
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        },
+        {
+          "seq": {
+            "#bigint": "2"
+          },
+          "prevHash": {
+            "#bigint": "38"
+          },
+          "hash": {
+            "#bigint": "715"
+          },
+          "entryType": "claim",
+          "refId": "c-1"
+        },
+        {
+          "seq": {
+            "#bigint": "3"
+          },
+          "prevHash": {
+            "#bigint": "715"
+          },
+          "hash": {
+            "#bigint": "12255"
+          },
+          "entryType": "claim",
+          "refId": "c-2"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [
+        {
+          "id": "c-1",
+          "claimType": "fact",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        },
+        {
+          "id": "c-2",
+          "claimType": "recovery",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        }
+      ],
+      "gates": [],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "append_claim",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "c-2",
+        "claimType": "recovery",
+        "evidenceId": "ev-1",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 5
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        },
+        {
+          "seq": {
+            "#bigint": "2"
+          },
+          "prevHash": {
+            "#bigint": "38"
+          },
+          "hash": {
+            "#bigint": "715"
+          },
+          "entryType": "claim",
+          "refId": "c-1"
+        },
+        {
+          "seq": {
+            "#bigint": "3"
+          },
+          "prevHash": {
+            "#bigint": "715"
+          },
+          "hash": {
+            "#bigint": "12255"
+          },
+          "entryType": "claim",
+          "refId": "c-2"
+        },
+        {
+          "seq": {
+            "#bigint": "4"
+          },
+          "prevHash": {
+            "#bigint": "12255"
+          },
+          "hash": {
+            "#bigint": "208466"
+          },
+          "entryType": "gate",
+          "refId": "g-1"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [
+        {
+          "id": "c-1",
+          "claimType": "fact",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        },
+        {
+          "id": "c-2",
+          "claimType": "recovery",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        }
+      ],
+      "gates": [
+        {
+          "id": "g-1",
+          "action": "rollback-prod",
+          "blastRadius": "high",
+          "reversibility": "reversible",
+          "budgetPct": {
+            "#bigint": "0"
+          },
+          "status": "approved",
+          "ackItems": {
+            "#set": [
+              "blast_radius_assessed",
+              "emergency_override_approved",
+              "error_budget_exhausted_ack",
+              "rollback_plan_verified"
+            ]
+          },
+          "rationaleOk": true,
+          "actorKind": "human",
+          "approverKeyId": "alice-key",
+          "signatureValid": true,
+          "ledgerTipHash": {
+            "#bigint": "12255"
+          }
+        }
+      ],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": false,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "record_gate",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "g-1",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "rollback-prod",
+        "gateStatus": "approved",
+        "actorKind": "human",
+        "approverKeyId": "alice-key",
+        "rationaleOk": true,
+        "acksComplete": true,
+        "signatureValid": true,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 6
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        },
+        {
+          "seq": {
+            "#bigint": "2"
+          },
+          "prevHash": {
+            "#bigint": "38"
+          },
+          "hash": {
+            "#bigint": "715"
+          },
+          "entryType": "claim",
+          "refId": "c-1"
+        },
+        {
+          "seq": {
+            "#bigint": "3"
+          },
+          "prevHash": {
+            "#bigint": "715"
+          },
+          "hash": {
+            "#bigint": "12255"
+          },
+          "entryType": "claim",
+          "refId": "c-2"
+        },
+        {
+          "seq": {
+            "#bigint": "4"
+          },
+          "prevHash": {
+            "#bigint": "12255"
+          },
+          "hash": {
+            "#bigint": "208466"
+          },
+          "entryType": "gate",
+          "refId": "g-1"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [
+        {
+          "id": "c-1",
+          "claimType": "fact",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        },
+        {
+          "id": "c-2",
+          "claimType": "recovery",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        }
+      ],
+      "gates": [
+        {
+          "id": "g-1",
+          "action": "rollback-prod",
+          "blastRadius": "high",
+          "reversibility": "reversible",
+          "budgetPct": {
+            "#bigint": "0"
+          },
+          "status": "approved",
+          "ackItems": {
+            "#set": [
+              "blast_radius_assessed",
+              "emergency_override_approved",
+              "error_budget_exhausted_ack",
+              "rollback_plan_verified"
+            ]
+          },
+          "rationaleOk": true,
+          "actorKind": "human",
+          "approverKeyId": "alice-key",
+          "signatureValid": true,
+          "ledgerTipHash": {
+            "#bigint": "12255"
+          }
+        }
+      ],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": true,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "g-1",
+      "lastHookDecision": "allow",
+      "caseClosed": false,
+      "closedAt": {
+        "#bigint": "0"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "check_hook",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "g-1",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": true,
+        "isRollback": true,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "#meta": {
+        "index": 7
+      },
+      "mode": "change-risk",
+      "reversibility": "reversible",
+      "blastRadius": "high",
+      "budgetPct": {
+        "#bigint": "0"
+      },
+      "burn1hX10": {
+        "#bigint": "10"
+      },
+      "burn6hX10": {
+        "#bigint": "10"
+      },
+      "telemetryBlind": false,
+      "autonomy": {
+        "level": "freeze",
+        "readOnlyEnforced": true,
+        "requiresHumanGate": true,
+        "requiredAcks": {
+          "#set": [
+            "emergency_override_approved",
+            "error_budget_exhausted_ack",
+            "rollback_plan_verified"
+          ]
+        }
+      },
+      "clock": {
+        "#bigint": "1000"
+      },
+      "ledger": [
+        {
+          "seq": {
+            "#bigint": "1"
+          },
+          "prevHash": {
+            "#bigint": "0"
+          },
+          "hash": {
+            "#bigint": "38"
+          },
+          "entryType": "evidence",
+          "refId": "ev-1"
+        },
+        {
+          "seq": {
+            "#bigint": "2"
+          },
+          "prevHash": {
+            "#bigint": "38"
+          },
+          "hash": {
+            "#bigint": "715"
+          },
+          "entryType": "claim",
+          "refId": "c-1"
+        },
+        {
+          "seq": {
+            "#bigint": "3"
+          },
+          "prevHash": {
+            "#bigint": "715"
+          },
+          "hash": {
+            "#bigint": "12255"
+          },
+          "entryType": "claim",
+          "refId": "c-2"
+        },
+        {
+          "seq": {
+            "#bigint": "4"
+          },
+          "prevHash": {
+            "#bigint": "12255"
+          },
+          "hash": {
+            "#bigint": "208466"
+          },
+          "entryType": "gate",
+          "refId": "g-1"
+        }
+      ],
+      "evidences": {
+        "#map": [
+          [
+            "ev-1",
+            {
+              "id": "ev-1",
+              "collectedAt": {
+                "#bigint": "1000"
+              },
+              "ttlSeconds": {
+                "#bigint": "300"
+              }
+            }
+          ]
+        ]
+      },
+      "claims": [
+        {
+          "id": "c-1",
+          "claimType": "fact",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        },
+        {
+          "id": "c-2",
+          "claimType": "recovery",
+          "evidenceIds": {
+            "#set": [
+              "ev-1"
+            ]
+          },
+          "hasFalsification": false
+        }
+      ],
+      "gates": [
+        {
+          "id": "g-1",
+          "action": "rollback-prod",
+          "blastRadius": "high",
+          "reversibility": "reversible",
+          "budgetPct": {
+            "#bigint": "0"
+          },
+          "status": "approved",
+          "ackItems": {
+            "#set": [
+              "blast_radius_assessed",
+              "emergency_override_approved",
+              "error_budget_exhausted_ack",
+              "rollback_plan_verified"
+            ]
+          },
+          "rationaleOk": true,
+          "actorKind": "human",
+          "approverKeyId": "alice-key",
+          "signatureValid": true,
+          "ledgerTipHash": {
+            "#bigint": "12255"
+          }
+        }
+      ],
+      "ledgerTampered": false,
+      "requireSignedGates": true,
+      "lastHookMutating": true,
+      "lastHookReadOnly": true,
+      "lastHookGateId": "g-1",
+      "lastHookDecision": "allow",
+      "caseClosed": true,
+      "closedAt": {
+        "#bigint": "1000"
+      },
+      "lastOpAccepted": true,
+      "lastEvent": {
+        "kind": "attempt_close",
+        "mode": "incident",
+        "reversibility": "reversible",
+        "blastRadius": "high",
+        "budgetPct": {
+          "#bigint": "50"
+        },
+        "burn1hX10": {
+          "#bigint": "10"
+        },
+        "burn6hX10": {
+          "#bigint": "10"
+        },
+        "telemetryBlind": false,
+        "entityId": "",
+        "claimType": "",
+        "evidenceId": "",
+        "hasFalsification": false,
+        "ttlSeconds": {
+          "#bigint": "0"
+        },
+        "gateAction": "",
+        "gateStatus": "",
+        "actorKind": "",
+        "approverKeyId": "",
+        "rationaleOk": false,
+        "acksComplete": false,
+        "signatureValid": false,
+        "isMutating": false,
+        "isRollback": false,
+        "clockDelta": {
+          "#bigint": "0"
+        }
+      }
+    }
+  ]
+}

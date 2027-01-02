@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "supervised",
+  "expected_close_passed": false,
+  "expected_dangling_refs": true,
+  "expected_root_cause": "dangling_evidence_reference",
+  "human_override": false
+}

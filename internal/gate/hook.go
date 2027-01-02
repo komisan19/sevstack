@@ -12,50 +12,30 @@ var writeTools = map[string]struct{}{
 	"notebookedit": {},
 }
 
-var mutatingCommandPatterns = []string{
-	"kubectl apply",
-	"kubectl delete",
-	"kubectl patch",
-	"kubectl edit",
-	"kubectl rollout",
-	"kubectl scale",
-	"terraform apply",
-	"terraform destroy",
-	"helm upgrade",
-	"helm install",
-	"helm uninstall",
-	"git push",
-	"git reset --hard",
-	"rm ",
-	"sed -i",
-	"systemctl restart",
-	"systemctl stop",
-	"docker rm",
-	"docker stop",
-	"-x post",
-	"-x put",
-	"-x delete",
-	"-x patch",
-}
-
-// EvaluateHook enforces read-only mode and blocks unapproved mutating operations.
+// EvaluateHook checks read-only mode and blocks unapproved mutating or opaque operations.
 func EvaluateHook(input HookInput) HookResult {
-	if !isMutatingOperation(input.ToolName, input.Command) {
+	isWrite := isWriteTool(input.ToolName)
+	analysis := AnalyzeCommand(input.Command)
+	if !isWrite && !analysis.IsMutating() {
 		return HookResult{
 			Decision: HookAllow,
 			Reason:   "read-only operation allowed",
 		}
 	}
-	if !input.ReadOnlyEnforced && input.ApprovedGateID == "" {
+	if !input.ReadOnlyEnforced && strings.TrimSpace(input.ApprovedGateID) == "" && !input.RequireSignedGate {
 		return HookResult{
 			Decision: HookAllow,
 			Reason:   "mutating operation allowed under autonomous policy",
 		}
 	}
 	if strings.TrimSpace(input.ApprovedGateID) == "" {
+		detail := ""
+		if len(analysis.Reasons) > 0 {
+			detail = fmt.Sprintf(" [matched: %s]", strings.Join(analysis.Reasons, ", "))
+		}
 		return HookResult{
 			Decision: HookDeny,
-			Reason:   "mutating operation blocked: read-only mode requires an approved human gate",
+			Reason:   fmt.Sprintf("mutating operation blocked: read-only mode requires an approved human gate%s", detail),
 		}
 	}
 	if strings.TrimSpace(input.LedgerPath) == "" {
@@ -64,7 +44,7 @@ func EvaluateHook(input HookInput) HookResult {
 			Reason:   "mutating operation blocked: ledger_path is required to verify approved_gate_id",
 		}
 	}
-	if err := verifyApprovedGateInLedger(input.LedgerPath, input.ApprovedGateID); err != nil {
+	if err := verifyApprovedGateInLedger(input.LedgerPath, input.ApprovedGateID, input.ApproversPath, input.RequireSignedGate); err != nil {
 		return HookResult{
 			Decision: HookDeny,
 			Reason:   fmt.Sprintf("mutating operation blocked: %v", err),
@@ -76,34 +56,26 @@ func EvaluateHook(input HookInput) HookResult {
 	}
 }
 
-func isMutatingOperation(toolName, command string) bool {
-	if _, isWrite := writeTools[strings.ToLower(strings.TrimSpace(toolName))]; isWrite {
-		return true
-	}
-	lowerCmd := strings.ToLower(strings.TrimSpace(command))
-	if lowerCmd == "" {
-		return false
-	}
-	for _, pattern := range mutatingCommandPatterns {
-		if strings.Contains(lowerCmd, pattern) {
-			return true
-		}
-	}
-	return strings.Contains(lowerCmd, " > ") || strings.Contains(lowerCmd, " >> ")
+func isWriteTool(toolName string) bool {
+	_, isWrite := writeTools[strings.ToLower(strings.TrimSpace(toolName))]
+	return isWrite
 }
 
-func verifyApprovedGateInLedger(ledgerPath, gateID string) error {
-	state, err := LoadCaseState(ledgerPath)
-	if err != nil {
-		return err
+func isMutatingOperation(toolName, command string) bool {
+	if isWriteTool(toolName) {
+		return true
 	}
-	for _, decision := range state.Gates {
-		if decision.ID == gateID {
-			if decision.Status == GateStatusApproved {
-				return nil
-			}
-			return fmt.Errorf("gate %s status is %s, not approved", gateID, decision.Status)
+	return AnalyzeCommand(command).IsMutating()
+}
+
+func verifyApprovedGateInLedger(ledgerPath, gateID, approversPath string, requireSigned bool) error {
+	var registry *ApproverRegistry
+	if strings.TrimSpace(approversPath) != "" {
+		reg, err := LoadApproverRegistry(approversPath)
+		if err != nil {
+			return fmt.Errorf("load approver registry: %w", err)
 		}
+		registry = reg
 	}
-	return fmt.Errorf("approved gate %s not found in ledger", gateID)
+	return VerifyApprovedGateStrict(ledgerPath, gateID, registry, requireSigned)
 }

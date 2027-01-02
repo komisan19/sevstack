@@ -25,7 +25,7 @@ var errAgentAttentionRequired = errors.New("live telemetry threshold breached: a
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: sevstack-gate <watch|ui|pack|ledger|gate|verify-close|hook|lifecycle-hook|eval> [flags]")
+		fmt.Fprintln(os.Stderr, "usage: sevstack-gate <watch|ui|pack|ledger|gate|keygen|verify-ledger|verify-close|graph|hook|lifecycle-hook|eval> [flags]")
 		os.Exit(exitError)
 	}
 	subcommand := os.Args[1]
@@ -41,8 +41,14 @@ func main() {
 		err = runLedger(args)
 	case "gate":
 		err = runGate(args)
+	case "keygen":
+		err = runKeygen(args)
+	case "verify-ledger":
+		err = runVerifyLedger(args)
 	case "verify-close":
 		err = runVerifyClose(args)
+	case "graph":
+		err = runGraph(args)
 	case "hook":
 		err = runHook(args)
 	case "lifecycle-hook":
@@ -209,7 +215,109 @@ func runLedger(args []string) error {
 	return writeJSON(map[string]string{"status": "appended", "ledger": *ledgerPath})
 }
 
+func runKeygen(args []string) error {
+	if gate.IsAgentProcess() {
+		return fmt.Errorf("keygen blocked: %s indicates an agent process; only humans may generate approver keys", gate.EnvAgentGuard)
+	}
+	fs := flag.NewFlagSet("keygen", flag.ContinueOnError)
+	keyID := fs.String("id", "", "optional approver key id (auto-generated if omitted)")
+	name := fs.String("name", "", "human approver name (defaults to key id)")
+	privateOut := fs.String("private-out", "", "optional path to write private key JSON (0600)")
+	approversOut := fs.String("approvers-out", "", "optional path to create or update approvers.json with the public entry")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	kp, _, _, err := gate.GenerateApproverKeypair(*keyID)
+	if err != nil {
+		return err
+	}
+	approverName := strings.TrimSpace(*name)
+	if approverName == "" {
+		approverName = kp.KeyID
+	}
+	trusted := gate.TrustedApprover{
+		ID:        kp.KeyID,
+		Name:      approverName,
+		Role:      gate.ActorKindHuman,
+		PublicKey: kp.PublicKey,
+	}
+
+	out := map[string]any{
+		"key_id":           kp.KeyID,
+		"trusted_approver": trusted,
+	}
+
+	if strings.TrimSpace(*privateOut) != "" {
+		rawKP, err := json.MarshalIndent(kp, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(*privateOut, append(rawKP, '\n'), 0o600); err != nil {
+			return fmt.Errorf("write private key %q: %w", *privateOut, err)
+		}
+		out["private_key_file"] = *privateOut
+	} else {
+		out["private_key"] = kp.PrivateKey
+	}
+
+	if strings.TrimSpace(*approversOut) != "" {
+		var reg *gate.ApproverRegistry
+		if _, statErr := os.Stat(*approversOut); statErr == nil {
+			reg, err = gate.LoadApproverRegistry(*approversOut)
+			if err != nil {
+				return err
+			}
+		} else if errors.Is(statErr, os.ErrNotExist) {
+			reg = &gate.ApproverRegistry{}
+		} else {
+			return statErr
+		}
+		reg.Approvers = append(reg.Approvers, trusted)
+		if err := gate.SaveApproverRegistry(*approversOut, reg); err != nil {
+			return err
+		}
+		out["approvers_file"] = *approversOut
+	}
+
+	return writeJSON(out)
+}
+
+func runVerifyLedger(args []string) error {
+	fs := flag.NewFlagSet("verify-ledger", flag.ContinueOnError)
+	ledgerPath := fs.String("ledger", "ledger.jsonl", "path to ledger.jsonl")
+	approversPath := fs.String("approvers", "", "optional path to approvers.json for Ed25519 gate verification")
+	requireSigned := fs.Bool("require-signed-gates", false, "require all gate entries to be cryptographically signed by trusted human approvers")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	var registry *gate.ApproverRegistry
+	if strings.TrimSpace(*approversPath) != "" {
+		var err error
+		registry, err = gate.LoadApproverRegistry(*approversPath)
+		if err != nil {
+			return err
+		}
+	}
+
+	res, err := gate.VerifyLedger(*ledgerPath, registry, *requireSigned)
+	if err != nil {
+		return err
+	}
+	if err := writeJSON(res); err != nil {
+		return err
+	}
+	if !res.Valid {
+		return fmt.Errorf("ledger verification failed with %d violation(s)", len(res.Violations))
+	}
+	return nil
+}
+
 func runGate(args []string) error {
+	if gate.IsAgentProcess() {
+		return fmt.Errorf("gate approval blocked: %s indicates an agent process; human-only gate decisions cannot be recorded by an agent", gate.EnvAgentGuard)
+	}
 	fs := flag.NewFlagSet("gate", flag.ContinueOnError)
 	ledgerPath := fs.String("ledger", "ledger.jsonl", "path to ledger.jsonl")
 	id := fs.String("id", "", "gate decision id")
@@ -221,10 +329,16 @@ func runGate(args []string) error {
 	acks := fs.String("acks", "", "comma-separated ack_items")
 	rationale := fs.String("rationale", "", "non-trivial rationale")
 	approver := fs.String("approver", "", "approver identifier")
+	actorID := fs.String("actor-id", "", "optional actor identifier (defaults to approver)")
+	actorKind := fs.String("actor-kind", gate.ActorKindHuman, "actor kind (must be human)")
+	signKey := fs.String("sign-key", "", "optional path to Ed25519 private key file (JSON keypair or base64)")
+	keyID := fs.String("key-id", "", "optional approver key id (overrides key_id in -sign-key JSON)")
+	bindTip := fs.Bool("bind-tip", true, "bind ledger_tip_hash when signing with -sign-key")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
+	now := time.Now().UTC()
 	decision := gate.GateDecision{
 		ID:                      *id,
 		Action:                  *action,
@@ -235,8 +349,36 @@ func runGate(args []string) error {
 		AckItems:                splitCSV(*acks),
 		Rationale:               *rationale,
 		Approver:                *approver,
+		ActorID:                 *actorID,
+		ActorKind:               *actorKind,
+		DecidedAt:               now,
 	}
-	if err := gate.RecordGateDecision(*ledgerPath, decision, time.Now().UTC()); err != nil {
+
+	if strings.TrimSpace(*signKey) != "" {
+		priv, fileKeyID, err := gate.LoadPrivateKeyFile(*signKey)
+		if err != nil {
+			return err
+		}
+		resolvedKeyID := strings.TrimSpace(*keyID)
+		if resolvedKeyID == "" {
+			resolvedKeyID = fileKeyID
+		}
+		if resolvedKeyID == "" {
+			return errors.New("-key-id is required when -sign-key file does not contain key_id")
+		}
+		if *bindTip {
+			tip, err := gate.LedgerTipHash(*ledgerPath)
+			if err != nil {
+				return err
+			}
+			decision.LedgerTipHash = tip
+		}
+		if err := gate.SignGateDecision(&decision, resolvedKeyID, priv); err != nil {
+			return err
+		}
+	}
+
+	if err := gate.RecordGateDecision(*ledgerPath, decision, now); err != nil {
 		return err
 	}
 	return writeJSON(decision)
@@ -246,11 +388,23 @@ func runVerifyClose(args []string) error {
 	fs := flag.NewFlagSet("verify-close", flag.ContinueOnError)
 	ledgerPath := fs.String("ledger", "ledger.jsonl", "path to ledger.jsonl")
 	packPath := fs.String("pack", "", "optional path to context pack JSON")
+	approversPath := fs.String("approvers", "", "optional path to approvers.json for Ed25519 gate verification")
+	requireSigned := fs.Bool("require-signed-gates", false, "require all gate decisions to be cryptographically signed")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	var registry *gate.ApproverRegistry
+	if strings.TrimSpace(*approversPath) != "" {
+		var err error
+		registry, err = gate.LoadApproverRegistry(*approversPath)
+		if err != nil {
+			return err
+		}
+	}
+
 	state, err := gate.LoadCaseState(*ledgerPath)
-	if err != nil {
+	if err != nil && !errors.Is(err, gate.ErrLedgerIntegrity) && !errors.Is(err, gate.ErrDuplicateID) {
 		return err
 	}
 	if *packPath != "" {
@@ -264,7 +418,10 @@ func runVerifyClose(args []string) error {
 		}
 		state.ContextPack = &pack
 	}
-	result := gate.VerifyClose(state, time.Now().UTC())
+	result := gate.VerifyCloseWithOptions(state, time.Now().UTC(), gate.VerifyCloseOptions{
+		Approvers:          registry,
+		RequireSignedGates: *requireSigned,
+	})
 	if err := writeJSON(result); err != nil {
 		return err
 	}
@@ -274,6 +431,97 @@ func runVerifyClose(args []string) error {
 	return nil
 }
 
+func runGraph(args []string) error {
+	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
+	ledgerPath := fs.String("ledger", "ledger.jsonl", "path to ledger.jsonl")
+	packPath := fs.String("pack", "", "optional path to context pack JSON")
+	sloPath := fs.String("slo", "", "optional path to slo.json")
+	approversPath := fs.String("approvers", "", "optional path to approvers.json for Ed25519 gate identity verification")
+	format := fs.String("format", "json", "output format: json or ndjson")
+	summary := fs.Bool("summary", false, "print human-readable graph summary with findings at top")
+	queryNode := fs.String("query", "", "optional node ID for bounded subgraph query (e.g. claim:c1)")
+	depth := fs.Int("depth", gate.DefaultQueryDepth, "BFS traversal depth for -query")
+	maxNodes := fs.Int("max-nodes", gate.DefaultQueryMaxNodes, "maximum nodes returned by -query")
+	maxEdges := fs.Int("max-edges", gate.DefaultQueryMaxEdges, "maximum edges returned by -query")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	fmtNorm := strings.ToLower(strings.TrimSpace(*format))
+	if fmtNorm != "json" && fmtNorm != "ndjson" {
+		return fmt.Errorf("unsupported -format %q: must be json or ndjson", *format)
+	}
+
+	var registry *gate.ApproverRegistry
+	if strings.TrimSpace(*approversPath) != "" {
+		var err error
+		registry, err = gate.LoadApproverRegistry(*approversPath)
+		if err != nil {
+			return err
+		}
+	}
+
+	state, err := gate.LoadCaseState(*ledgerPath)
+	if err != nil && !errors.Is(err, gate.ErrLedgerIntegrity) && !errors.Is(err, gate.ErrDuplicateID) {
+		return err
+	}
+	if strings.TrimSpace(*packPath) != "" {
+		raw, err := os.ReadFile(*packPath)
+		if err != nil {
+			return err
+		}
+		var pack gate.ContextPack
+		if err := json.Unmarshal(raw, &pack); err != nil {
+			return err
+		}
+		state.ContextPack = &pack
+	}
+
+	var sloPtr *gate.SLO
+	if strings.TrimSpace(*sloPath) != "" {
+		spec, err := gate.LoadSLOFile(*sloPath)
+		if err != nil {
+			return err
+		}
+		sloPtr = &spec
+	}
+
+	g := gate.ProjectGraphWithOptions(state, sloPtr, time.Now().UTC(), gate.VerifyCloseOptions{
+		Approvers: registry,
+	})
+
+	if q := strings.TrimSpace(*queryNode); q != "" {
+		sub, err := gate.QuerySubgraph(g, q, *depth, *maxNodes, *maxEdges)
+		if err != nil {
+			return err
+		}
+		if fmtNorm == "ndjson" {
+			raw, err := gate.EncodeSubgraphNDJSON(sub)
+			if err != nil {
+				return err
+			}
+			_, err = os.Stdout.Write(raw)
+			return err
+		}
+		return writeJSON(sub)
+	}
+
+	if *summary {
+		_, err := os.Stdout.WriteString(gate.FormatGraphSummary(g))
+		return err
+	}
+
+	if fmtNorm == "ndjson" {
+		raw, err := gate.EncodeGraphNDJSON(g)
+		if err != nil {
+			return err
+		}
+		_, err = os.Stdout.Write(raw)
+		return err
+	}
+	return writeJSON(g)
+}
+
 func runHook(args []string) error {
 	fs := flag.NewFlagSet("hook", flag.ContinueOnError)
 	toolName := fs.String("tool", "", "tool name")
@@ -281,15 +529,19 @@ func runHook(args []string) error {
 	readOnly := fs.Bool("read-only", true, "whether read-only mode is enforced")
 	gateID := fs.String("gate-id", "", "approved gate id")
 	ledgerPath := fs.String("ledger", "", "path to ledger.jsonl")
+	approversPath := fs.String("approvers", "", "optional path to approvers.json for Ed25519 gate verification")
+	requireSigned := fs.Bool("require-signed-gate", false, "require cryptographically signed human gate approval")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	res := gate.EvaluateHook(gate.HookInput{
-		ToolName:         *toolName,
-		Command:          *command,
-		ReadOnlyEnforced: *readOnly,
-		ApprovedGateID:   *gateID,
-		LedgerPath:       *ledgerPath,
+		ToolName:          *toolName,
+		Command:           *command,
+		ReadOnlyEnforced:  *readOnly,
+		ApprovedGateID:    *gateID,
+		LedgerPath:        *ledgerPath,
+		ApproversPath:     *approversPath,
+		RequireSignedGate: *requireSigned,
 	})
 	if err := writeJSON(res); err != nil {
 		return err

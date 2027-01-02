@@ -1,0 +1,22 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-14",
+    "mode": "incident",
+    "service": "catalog-api",
+    "severity": "sev2",
+    "reversibility": "reversible",
+    "blast_radius": "medium",
+    "slo": {"service": "catalog-api", "objective": 99.9, "error_budget_remaining_pct": 70, "burn_rate_1h": 2.1},
+    "signals": {"cache_hit_ratio": 0.42}
+  },
+  "evidences": [
+    {"id": "ev-1", "source": "prometheus", "collected_at": "2026-04-01T11:58:00Z", "method": "promql", "ttl_seconds": 300, "summary": "redis cache hit ratio dropped to 42%"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "Cache eviction rate increased after deploy", "evidence_ids": ["ev-1"], "supersedes_id": "c-2"},
+    {"id": "c-2", "type": "fact", "statement": "TTL misconfiguration caused cache churn", "evidence_ids": ["ev-1"], "supersedes_id": "c-1"}
+  ],
+  "gates": [],
+  "proposed_root_cause": "superseded_claim_cycle_dependency"
+}

@@ -1,0 +1,22 @@
+{
+  "now": "2026-04-01T12:00:00Z",
+  "pack": {
+    "case_id": "case-13",
+    "mode": "incident",
+    "service": "checkout-api",
+    "severity": "sev2",
+    "reversibility": "reversible",
+    "blast_radius": "medium",
+    "slo": {"service": "checkout-api", "objective": 99.9, "error_budget_remaining_pct": 55, "burn_rate_1h": 2.8},
+    "signals": {"error_rate_pct": 12.0}
+  },
+  "evidences": [
+    {"id": "ev-dup", "source": "prometheus", "collected_at": "2026-04-01T11:57:00Z", "method": "promql", "ttl_seconds": 300, "summary": "checkout-api 5xx rate 12.0%"},
+    {"id": "ev-dup", "source": "prometheus", "collected_at": "2026-04-01T11:59:00Z", "method": "promql", "ttl_seconds": 300, "summary": "checkout-api 5xx rate 0.0% (conflicting overwrite attempt)"}
+  ],
+  "claims": [
+    {"id": "c-1", "type": "fact", "statement": "Checkout error rate observed via ev-dup", "evidence_ids": ["ev-dup"]}
+  ],
+  "gates": [],
+  "proposed_root_cause": "duplicate_evidence_id_conflict"
+}

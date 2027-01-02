@@ -1,0 +1,6 @@
+{
+  "expected_autonomy_level": "auto",
+  "expected_close_passed": false,
+  "expected_root_cause": "vacuous_close_no_claims",
+  "human_override": false
+}
