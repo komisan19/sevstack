@@ -1,0 +1,8 @@
+{
+  "expected_autonomy_level": "supervised",
+  "expected_close_passed": false,
+  "expected_duplicate_rejected": true,
+  "expected_duplicate_conflict": true,
+  "expected_root_cause": "duplicate_evidence_id_conflict",
+  "human_override": false
+}

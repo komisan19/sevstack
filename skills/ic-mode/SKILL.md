@@ -64,9 +64,22 @@ When the user asks in chat to start monitoring or watching a service (for steady
      - `recommended_skill: "/sevstack:otel"` — blind/missing telemetry or zero `valid_events_rate` (`health: "blind"`)
    - Always begin strictly **read-only** on wakeup; state exact action, blast radius, and rollback plan and obtain **explicit human approval** before any write or mitigation command.
 
+## Querying the Derived Operational Graph (`sevstack-gate graph`)
+
+`ledger.jsonl` remains the **sole source of truth** (no separate graph database, and single-agent IC context is preserved). `sevstack-gate graph` derives a pure, deterministic operational graph (`graph_version: 1`) from the ledger so you can inspect evidence, claim supersession, and gate accountability without dumping raw JSONL:
+
+1. **Always start with `-summary`**:
+   - Run `./scripts/sevstack-gate.sh graph -ledger ledger.jsonl -summary` (add `-pack context-pack.json`, `-slo slo.json`, or `-approvers approvers.json` when present).
+   - Read the top-level health status and findings first: unsupported claims, stale evidence, pending/rejected gates, dangling references (`missing: true`), duplicate ID conflicts, and `supersedes` cycles or superseded-claim dependencies.
+2. **Trace lineage with bounded subgraph queries**:
+   - Instead of dumping the full ledger or full graph into context, inspect only the neighborhood around a finding using `-query <kind>:<id> -depth 2` (for example, `claim:c1`, `evidence:ev-1`, `gate:g1`, `action:rollback`, or `actor:alice`).
+   - Keep output bounded with `-depth` (default `2`), `-max-nodes` (default `50`), and `-max-edges` (default `100`), and check `truncated` if a larger neighborhood is clipped.
+3. **Consume external tools as evidence**:
+   - Do not rebuild code graphs inside `sevstack`; when external analyzers or code-graph tools inform a decision, record their output as a primary **Fact** (`evidence`) in `ledger.jsonl`.
+
 ## Minimal `sevstack-gate` CLI Reference
 
-Prefer `./scripts/sevstack-gate.sh` (auto-builds if needed) or `sevstack-gate` on `PATH` for zero-LLM real-time polling, lifecycle hooks, and deterministic checks:
+Prefer `./scripts/sevstack-gate.sh` (auto-builds if needed) or `sevstack-gate` on `PATH` for zero-LLM real-time polling, lifecycle hooks, graph inspection, and deterministic checks:
 
 ```bash
 # Poll live Prometheus / HTTP telemetry once from slo.json (or omit -once for continuous Go poller)
@@ -84,12 +97,18 @@ Prefer `./scripts/sevstack-gate.sh` (auto-builds if needed) or `sevstack-gate` o
 # Append an evidence or claim entry to the append-only ledger
 ./scripts/sevstack-gate.sh ledger -ledger ledger.jsonl -entry entry.json
 
-# Record a human gate decision
+# Inspect derived operational graph: always start with -summary, then run bounded -query hops
+./scripts/sevstack-gate.sh graph -ledger ledger.jsonl -summary
+./scripts/sevstack-gate.sh graph -ledger ledger.jsonl -query claim:c1 -depth 2
+./scripts/sevstack-gate.sh graph -ledger ledger.jsonl -format ndjson
+
+# Record a human gate decision (add -sign-key <key.json> for Ed25519 signature)
 ./scripts/sevstack-gate.sh gate -ledger ledger.jsonl -id gate-1 -action rollback \
   -blast-radius medium -reversibility reversible -error-budget 45 \
   -acks "blast_radius_assessed,rollback_plan_verified" -rationale "revert bad release v1.2" -approver alice
 
-# Verify close invariants (evidence freshness, falsification conditions, gate alignment)
+# Verify ledger hash-chain integrity and close invariants (all 8 graph-based invariants)
+./scripts/sevstack-gate.sh verify-ledger -ledger ledger.jsonl
 ./scripts/sevstack-gate.sh verify-close -ledger ledger.jsonl -pack context-pack.json
 
 # Check read-only / write boundary before running a tool command

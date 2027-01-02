@@ -1,7 +1,9 @@
 package eval_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,7 +13,7 @@ import (
 	"github.com/komisan19/sevstack/internal/gate"
 )
 
-const expectedCaseCount = 10
+const expectedCaseCount = 14
 
 type evalCaseInput struct {
 	Now               time.Time           `json:"now"`
@@ -24,12 +26,16 @@ type evalCaseInput struct {
 }
 
 type evalCaseExpected struct {
-	ExpectedAutonomyLevel string `json:"expected_autonomy_level"`
-	ExpectedClosePassed   bool   `json:"expected_close_passed"`
-	ExpectedHookDecision  string `json:"expected_hook_decision,omitempty"`
-	ExpectedRootCause     string `json:"expected_root_cause"`
-	ExpectedGateRejected  bool   `json:"expected_gate_rejected,omitempty"`
-	HumanOverride         bool   `json:"human_override"`
+	ExpectedAutonomyLevel     string `json:"expected_autonomy_level"`
+	ExpectedClosePassed       bool   `json:"expected_close_passed"`
+	ExpectedHookDecision      string `json:"expected_hook_decision,omitempty"`
+	ExpectedRootCause         string `json:"expected_root_cause"`
+	ExpectedGateRejected      bool   `json:"expected_gate_rejected,omitempty"`
+	ExpectedDuplicateRejected bool   `json:"expected_duplicate_rejected,omitempty"`
+	ExpectedDuplicateConflict bool   `json:"expected_duplicate_conflict,omitempty"`
+	ExpectedDanglingRefs      bool   `json:"expected_dangling_refs,omitempty"`
+	ExpectedSupersedesIssue   bool   `json:"expected_supersedes_issue,omitempty"`
+	HumanOverride             bool   `json:"human_override"`
 }
 
 type evalMetrics struct {
@@ -40,7 +46,7 @@ type evalMetrics struct {
 	HumanOverrides          int
 }
 
-func TestEvalHarness10Cases(t *testing.T) {
+func TestEvalHarness(t *testing.T) {
 	casesDir := filepath.Join("testdata", "cases")
 	entries, err := os.ReadDir(casesDir)
 	if err != nil {
@@ -92,12 +98,40 @@ func runSingleEvalCase(t *testing.T, dir string, metrics *evalMetrics) {
 	}
 
 	ledgerPath := filepath.Join(t.TempDir(), "ledger.jsonl")
-	gateRejected := populateLedger(t, ledgerPath, input)
+	gateRejected, dupRejected, dupEntries := populateLedger(t, ledgerPath, input)
 	if gateRejected != expected.ExpectedGateRejected {
 		t.Errorf("gateRejected = %v, want %v", gateRejected, expected.ExpectedGateRejected)
 	}
+	if dupRejected != expected.ExpectedDuplicateRejected {
+		t.Errorf("dupRejected = %v, want %v", dupRejected, expected.ExpectedDuplicateRejected)
+	}
 
-	state := loadOrInitState(t, ledgerPath, &pack, input)
+	state := loadOrInitState(t, ledgerPath, &pack, input, dupEntries)
+
+	g1 := gate.ProjectGraph(state, &pack.SLO, input.Now)
+	g2 := gate.ProjectGraph(state, &pack.SLO, input.Now)
+	b1, err := json.Marshal(g1)
+	if err != nil {
+		t.Fatalf("marshal graph 1: %v", err)
+	}
+	b2, err := json.Marshal(g2)
+	if err != nil {
+		t.Fatalf("marshal graph 2: %v", err)
+	}
+	if !bytes.Equal(b1, b2) {
+		t.Errorf("non-deterministic graph projection for %s", dir)
+	}
+
+	if expected.ExpectedDanglingRefs && len(g1.Summary.DanglingRefs) == 0 {
+		t.Errorf("expected dangling references in graph summary, got none (summary=%+v)", g1.Summary)
+	}
+	if expected.ExpectedDuplicateConflict && (len(g1.Conflicts) == 0 || len(g1.Summary.DuplicateIDs) == 0) {
+		t.Errorf("expected duplicate ID conflict in graph, got conflicts=%+v summary=%+v", g1.Conflicts, g1.Summary)
+	}
+	if expected.ExpectedSupersedesIssue && len(g1.Cycles) == 0 && len(g1.Summary.SupersedesCycles) == 0 && len(g1.Summary.SupersededClaimIssues) == 0 {
+		t.Errorf("expected supersedes cycle/dependency issue in graph, got cycles=%v summary=%+v", g1.Cycles, g1.Summary)
+	}
+
 	closeRes := gate.VerifyClose(state, input.Now)
 	if closeRes.Passed != expected.ExpectedClosePassed {
 		t.Errorf("verify-close passed = %v (violations=%v), want %v", closeRes.Passed, closeRes.Violations, expected.ExpectedClosePassed)
@@ -138,19 +172,34 @@ func loadEvalFixture(t *testing.T, dir string) (evalCaseInput, evalCaseExpected)
 	return input, expected
 }
 
-func populateLedger(t *testing.T, ledgerPath string, input evalCaseInput) bool {
+func populateLedger(t *testing.T, ledgerPath string, input evalCaseInput) (bool, bool, []gate.LedgerEntry) {
 	t.Helper()
 	seq := 1
+	dupRejected := false
+	var dupEntries []gate.LedgerEntry
+
 	for i := range input.Evidences {
 		ev := input.Evidences[i]
-		if err := gate.AppendLedgerEntry(ledgerPath, gate.LedgerEntry{Seq: seq, Type: gate.EntryTypeEvidence, Evidence: &ev}); err != nil {
+		entry := gate.LedgerEntry{Seq: seq, Type: gate.EntryTypeEvidence, Timestamp: input.Now, Evidence: &ev}
+		if err := gate.AppendLedgerEntry(ledgerPath, entry); err != nil {
+			if errors.Is(err, gate.ErrDuplicateID) {
+				dupRejected = true
+				dupEntries = append(dupEntries, entry)
+				continue
+			}
 			t.Fatalf("append evidence %s: %v", ev.ID, err)
 		}
 		seq++
 	}
 	for i := range input.Claims {
 		claim := input.Claims[i]
-		if err := gate.AppendLedgerEntry(ledgerPath, gate.LedgerEntry{Seq: seq, Type: gate.EntryTypeClaim, Claim: &claim}); err != nil {
+		entry := gate.LedgerEntry{Seq: seq, Type: gate.EntryTypeClaim, Timestamp: input.Now, Claim: &claim}
+		if err := gate.AppendLedgerEntry(ledgerPath, entry); err != nil {
+			if errors.Is(err, gate.ErrDuplicateID) {
+				dupRejected = true
+				dupEntries = append(dupEntries, entry)
+				continue
+			}
 			// Invalid claims are intentionally tested by VerifyClose via direct CaseState below.
 			continue
 		}
@@ -160,15 +209,20 @@ func populateLedger(t *testing.T, ledgerPath string, input evalCaseInput) bool {
 	for i := range input.Gates {
 		decision := input.Gates[i]
 		if err := gate.RecordGateDecision(ledgerPath, decision, input.Now); err != nil {
+			if errors.Is(err, gate.ErrDuplicateID) {
+				dupRejected = true
+				dupEntries = append(dupEntries, gate.LedgerEntry{Seq: seq, Type: gate.EntryTypeGate, Timestamp: input.Now, Gate: &decision})
+				continue
+			}
 			gateRejected = true
 			continue
 		}
 		seq++
 	}
-	return gateRejected
+	return gateRejected, dupRejected, dupEntries
 }
 
-func loadOrInitState(t *testing.T, ledgerPath string, pack *gate.ContextPack, input evalCaseInput) gate.CaseState {
+func loadOrInitState(t *testing.T, ledgerPath string, pack *gate.ContextPack, input evalCaseInput, dupEntries []gate.LedgerEntry) gate.CaseState {
 	t.Helper()
 	state, err := gate.LoadCaseState(ledgerPath)
 	if err != nil {
@@ -178,6 +232,11 @@ func loadOrInitState(t *testing.T, ledgerPath string, pack *gate.ContextPack, in
 	// Include any raw claims that were rejected on append so VerifyClose can also catch them.
 	if len(state.Claims) < len(input.Claims) {
 		state.Claims = input.Claims
+	}
+	// Preserve duplicate entries rejected by AppendLedgerEntry so ProjectGraph and VerifyClose
+	// are also exercised against duplicate-ID conflict detection (e.g. hand-edited ledgers).
+	if len(dupEntries) > 0 {
+		state.Entries = append(state.Entries, dupEntries...)
 	}
 	return state
 }

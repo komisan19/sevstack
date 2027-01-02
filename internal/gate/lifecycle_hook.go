@@ -14,42 +14,16 @@ import (
 
 const hookHTTPTimeout = 2 * time.Second
 
-var infraMutatingPatterns = []string{
-	"kubectl apply",
-	"kubectl delete",
-	"kubectl patch",
-	"kubectl edit",
-	"kubectl rollout restart",
-	"kubectl rollout pause",
-	"kubectl rollout resume",
-	"kubectl rollout undo",
-	"kubectl scale",
-	"terraform apply",
-	"terraform destroy",
-	"helm upgrade",
-	"helm install",
-	"helm uninstall",
-	"systemctl restart",
-	"systemctl stop",
-	"docker rm",
-	"docker stop",
-}
-
-var rollbackPatterns = []string{
-	"kubectl rollout undo",
-	"helm rollback",
-}
-
 type lifecyclePayload struct {
 	// Antigravity camelCase fields
-	HookEventName         string         `json:"hookEventName"`
-	ConversationID        string         `json:"conversationId"`
-	WorkspacePaths        []string       `json:"workspacePaths"`
-	ArtifactDirectoryPath string         `json:"artifactDirectoryPath"`
-	LastUserInput         string         `json:"lastUserInput"`
-	Cwd                   string         `json:"cwd"`
-	InvocationNum         int            `json:"invocationNum"`
-	ToolCall              *agyToolCall   `json:"toolCall,omitempty"`
+	HookEventName         string       `json:"hookEventName"`
+	ConversationID        string       `json:"conversationId"`
+	WorkspacePaths        []string     `json:"workspacePaths"`
+	ArtifactDirectoryPath string       `json:"artifactDirectoryPath"`
+	LastUserInput         string       `json:"lastUserInput"`
+	Cwd                   string       `json:"cwd"`
+	InvocationNum         int          `json:"invocationNum"`
+	ToolCall              *agyToolCall `json:"toolCall,omitempty"`
 
 	// Claude Code snake_case fallback fields
 	ClaudeEventName string         `json:"hook_event_name"`
@@ -163,20 +137,30 @@ func handlePromptLifecycleHook(ctx context.Context, client *http.Client, p lifec
 
 func handlePreToolLifecycleHook(ctx context.Context, client *http.Client, p lifecyclePayload, workspaceDir string, isClaude bool, now time.Time) []byte {
 	cmd := extractHookCommand(p)
-	if !isInfraMutatingCommand(cmd) && !isRollbackCommand(cmd) {
+	analysis := AnalyzeCommand(cmd)
+	if !analysis.RequiresInfraGate() {
 		return []byte("{}")
 	}
+	failClosed := isLifecycleFailClosed()
 	if workspaceDir == "" {
+		if failClosed {
+			reason := formatFailClosedReason(cmd, analysis, "workspace directory could not be resolved and slo.json is unavailable")
+			return formatPreToolAsk(reason, isClaude)
+		}
 		return []byte("{}")
 	}
 	sloPath := filepath.Join(workspaceDir, "slo.json")
 	spec, err := LoadSLOFile(sloPath)
 	if err != nil {
+		if failClosed {
+			reason := formatFailClosedReason(cmd, analysis, fmt.Sprintf("slo.json is missing or unreadable at %s", sloPath))
+			return formatPreToolAsk(reason, isClaude)
+		}
 		return []byte("{}")
 	}
 
 	live := PollLiveStatus(ctx, client, spec, now)
-	if isRollbackCommand(cmd) {
+	if analysis.Rollback && !analysis.InfraMutating && !analysis.Opaque {
 		reason := fmt.Sprintf(
 			"[sevstack-gate] Mitigation/rollback command detected (%s). Live state: health=%s burn_1h=%.2fx budget_remaining=%.2f%%. Error budget does NOT block incident mitigation, but confirm blast radius and rollback target.",
 			strings.TrimSpace(cmd),
@@ -188,10 +172,15 @@ func handlePreToolLifecycleHook(ctx context.Context, client *http.Client, p life
 	}
 
 	if live.Autonomy.RequiresHumanGate || live.Health == HealthBlind {
+		detail := ""
+		if len(analysis.Reasons) > 0 {
+			detail = fmt.Sprintf(" [matched: %s]", strings.Join(analysis.Reasons, ", "))
+		}
 		reason := fmt.Sprintf(
-			"[sevstack-gate] Live SLO gate (%s) requires explicit human approval before running %q: health=%s budget_remaining=%.2f%% burn_1h=%.2fx burn_6h=%.2fx (%s).",
+			"[sevstack-gate] Live SLO gate (%s) requires explicit human approval before running %q%s: health=%s budget_remaining=%.2f%% burn_1h=%.2fx burn_6h=%.2fx (%s).",
 			live.Autonomy.Level,
 			strings.TrimSpace(cmd),
+			detail,
 			live.Health,
 			live.SLO.ErrorBudgetRemainingPct,
 			live.SLO.BurnRate1h,
@@ -201,7 +190,36 @@ func handlePreToolLifecycleHook(ctx context.Context, client *http.Client, p life
 		return formatPreToolAsk(reason, isClaude)
 	}
 
+	if analysis.Rollback {
+		reason := fmt.Sprintf(
+			"[sevstack-gate] Mitigation/rollback command detected (%s). Live state: health=%s burn_1h=%.2fx budget_remaining=%.2f%%. Error budget does NOT block incident mitigation, but confirm blast radius and rollback target.",
+			strings.TrimSpace(cmd),
+			live.Health,
+			live.SLO.BurnRate1h,
+			live.SLO.ErrorBudgetRemainingPct,
+		)
+		return formatPreToolAsk(reason, isClaude)
+	}
+
 	return []byte("{}")
+}
+
+func formatFailClosedReason(cmd string, analysis CommandAnalysis, cause string) string {
+	detail := ""
+	if len(analysis.Reasons) > 0 {
+		detail = fmt.Sprintf(" [matched: %s]", strings.Join(analysis.Reasons, ", "))
+	}
+	return fmt.Sprintf(
+		"[sevstack-gate] SEVSTACK_FAIL_CLOSED is enabled and %s; explicit human confirmation is required before running %q%s.",
+		cause,
+		strings.TrimSpace(cmd),
+		detail,
+	)
+}
+
+func isLifecycleFailClosed() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("SEVSTACK_FAIL_CLOSED")))
+	return v == "1" || v == "true"
 }
 
 func formatInjectedSystemMessage(msg string, isClaude bool) []byte {
@@ -289,26 +307,12 @@ func extractHookCommand(p lifecyclePayload) string {
 }
 
 func isInfraMutatingCommand(command string) bool {
-	lower := strings.ToLower(strings.TrimSpace(command))
-	if lower == "" {
-		return false
-	}
-	for _, pattern := range infraMutatingPatterns {
-		if strings.Contains(lower, pattern) {
-			return true
-		}
-	}
-	return false
+	a := AnalyzeCommand(command)
+	return a.InfraMutating || a.Opaque
 }
 
 func isRollbackCommand(command string) bool {
-	lower := strings.ToLower(strings.TrimSpace(command))
-	for _, pattern := range rollbackPatterns {
-		if strings.Contains(lower, pattern) {
-			return true
-		}
-	}
-	return false
+	return AnalyzeCommand(command).Rollback
 }
 
 func promptAsksAboutOps(input string) bool {

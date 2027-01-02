@@ -1,0 +1,7 @@
+{
+  "expected_autonomy_level": "supervised",
+  "expected_close_passed": false,
+  "expected_supersedes_issue": true,
+  "expected_root_cause": "superseded_claim_cycle_dependency",
+  "human_override": false
+}

@@ -52,6 +52,13 @@ const (
 
 	ProviderPrometheus = "prometheus"
 	ProviderHTTPJSON   = "http-json"
+
+	ActorKindHuman   = "human"
+	ActorKindAgent   = "agent"
+	ActorKindSystem  = "system"
+	ActorKindUnknown = "unknown"
+
+	EnvAgentGuard = "SEVSTACK_AGENT"
 )
 
 // SLIDefinition documents the normative CUJ SLI specification derived from ./docs.
@@ -168,10 +175,12 @@ type Claim struct {
 	Statement              string    `json:"statement"`
 	EvidenceIDs            []string  `json:"evidence_ids,omitempty"`
 	FalsificationCondition string    `json:"falsification_condition,omitempty"`
+	SupersedesID           string    `json:"supersedes_id,omitempty"`
 	CreatedAt              time.Time `json:"created_at"`
 }
 
-// GateDecision records a human approval or rejection with explicit rationale.
+// GateDecision records a human approval or rejection with explicit rationale
+// and optional Ed25519 cryptographic attestation.
 type GateDecision struct {
 	ID                      string    `json:"id"`
 	Action                  string    `json:"action"`
@@ -182,26 +191,79 @@ type GateDecision struct {
 	AckItems                []string  `json:"ack_items"`
 	Rationale               string    `json:"rationale"`
 	Approver                string    `json:"approver"`
+	ActorID                 string    `json:"actor_id,omitempty"`
+	ActorKind               string    `json:"actor_kind,omitempty"`
+	ApproverKeyID           string    `json:"approver_key_id,omitempty"`
+	Signature               string    `json:"signature,omitempty"`
+	LedgerTipHash           string    `json:"ledger_tip_hash,omitempty"`
 	DecidedAt               time.Time `json:"decided_at"`
 }
 
-// LedgerEntry is a single append-only record in ledger.jsonl.
+// TrustedApprover describes a registered human approver and their Ed25519 public key.
+type TrustedApprover struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Role      string `json:"role"`
+	PublicKey string `json:"public_key"`
+}
+
+// ApproverRegistry holds trusted human approvers loaded from approvers.json.
+type ApproverRegistry struct {
+	Approvers []TrustedApprover `json:"approvers"`
+}
+
+// ApproverKeypair holds a generated Ed25519 keypair encoded as base64 strings.
+type ApproverKeypair struct {
+	KeyID      string `json:"key_id"`
+	PublicKey  string `json:"public_key"`
+	PrivateKey string `json:"private_key"`
+}
+
+// LedgerEntry is a single append-only, hash-chained record in ledger.jsonl.
 type LedgerEntry struct {
 	Seq       int           `json:"seq"`
+	PrevHash  string        `json:"prev_hash,omitempty"`
+	Hash      string        `json:"hash,omitempty"`
 	Type      string        `json:"type"`
 	Timestamp time.Time     `json:"timestamp"`
+	ActorID   string        `json:"actor_id,omitempty"`
+	ActorKind string        `json:"actor_kind,omitempty"`
 	Evidence  *Evidence     `json:"evidence,omitempty"`
 	Claim     *Claim        `json:"claim,omitempty"`
 	Gate      *GateDecision `json:"gate,omitempty"`
 }
 
+// LedgerVerificationResult summarizes hash-chain and gate-signature checks for a ledger.
+type LedgerVerificationResult struct {
+	Valid           bool     `json:"valid"`
+	EntryCount      int      `json:"entry_count"`
+	TipHash         string   `json:"tip_hash,omitempty"`
+	SignedGateCount int      `json:"signed_gate_count"`
+	Violations      []string `json:"violations,omitempty"`
+}
+
 // CaseState aggregates all ledger entries for deterministic verification.
 type CaseState struct {
-	CaseID      string
-	ContextPack *ContextPack
-	Evidences   map[string]Evidence
-	Claims      []Claim
-	Gates       []GateDecision
+	CaseID                    string
+	ContextPack               *ContextPack
+	Evidences                 map[string]Evidence
+	Claims                    []Claim
+	Gates                     []GateDecision
+	Entries                   []LedgerEntry
+	TipHash                   string
+	LegacyUnchained           bool
+	DuplicateIDs              []string
+	LedgerIntegrityViolations []string
+
+	lastSeq      int
+	seenClaimIDs map[string]struct{}
+	seenGateIDs  map[string]struct{}
+}
+
+// VerifyCloseOptions configures optional cryptographic verification during close checks.
+type VerifyCloseOptions struct {
+	Approvers          *ApproverRegistry
+	RequireSignedGates bool
 }
 
 // CloseVerificationResult reports whether a case satisfies all close invariants.
@@ -212,12 +274,14 @@ type CloseVerificationResult struct {
 
 // HookInput describes a tool or shell invocation checked by a pre-tool hook.
 type HookInput struct {
-	ToolName         string `json:"tool_name"`
-	Command          string `json:"command"`
-	Mode             string `json:"mode"`
-	ReadOnlyEnforced bool   `json:"read_only_enforced"`
-	ApprovedGateID   string `json:"approved_gate_id,omitempty"`
-	LedgerPath       string `json:"ledger_path,omitempty"`
+	ToolName          string `json:"tool_name"`
+	Command           string `json:"command"`
+	Mode              string `json:"mode"`
+	ReadOnlyEnforced  bool   `json:"read_only_enforced"`
+	ApprovedGateID    string `json:"approved_gate_id,omitempty"`
+	LedgerPath        string `json:"ledger_path,omitempty"`
+	ApproversPath     string `json:"approvers_path,omitempty"`
+	RequireSignedGate bool   `json:"require_signed_gate,omitempty"`
 }
 
 // HookResult is the allow/deny decision returned to the hook caller.

@@ -1,6 +1,8 @@
 package gate
 
 import (
+	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -219,5 +221,152 @@ func TestEvaluateHook_ReadOnlyAndApprovedGate(t *testing.T) {
 	})
 	if allowRes.Decision != HookAllow {
 		t.Fatalf("expected approved write command allowed, got %+v", allowRes)
+	}
+}
+
+func TestVerifyClose_RejectsVacuousZeroClaims(t *testing.T) {
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	emptyState := CaseState{
+		Evidences: map[string]Evidence{},
+	}
+	res := VerifyClose(emptyState, now)
+	if res.Passed {
+		t.Fatal("expected verify-close to fail when 0 claims exist")
+	}
+	found := false
+	for _, v := range res.Violations {
+		if strings.Contains(v, "at least one claim is required to close a case") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected vacuous close violation message, got %v", res.Violations)
+	}
+}
+
+func TestLedger_RejectsDuplicateIDsOnAppendAndHandEditedLoad(t *testing.T) {
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	ledgerPath := filepath.Join(t.TempDir(), "ledger.jsonl")
+
+	ev1 := Evidence{
+		ID:          "ev-dup",
+		Source:      "prometheus",
+		CollectedAt: now.Add(-60 * time.Second),
+		Method:      "promql",
+		TTLSeconds:  300,
+		Summary:     "original summary",
+	}
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeEvidence, Timestamp: now, Evidence: &ev1}); err != nil {
+		t.Fatalf("append first evidence: %v", err)
+	}
+
+	// Duplicate Evidence ID rejected on append.
+	ev1Overwrite := ev1
+	ev1Overwrite.Summary = "forged overwrite summary"
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeEvidence, Timestamp: now, Evidence: &ev1Overwrite}); !errors.Is(err, ErrDuplicateID) {
+		t.Fatalf("expected ErrDuplicateID for duplicate evidence id, got %v", err)
+	}
+
+	// Duplicate Claim ID rejected on append.
+	claim1 := Claim{ID: "c-dup", Type: ClaimTypeFact, Statement: "first statement", EvidenceIDs: []string{"ev-dup"}}
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeClaim, Timestamp: now, Claim: &claim1}); err != nil {
+		t.Fatalf("append first claim: %v", err)
+	}
+	claimDup := Claim{ID: "c-dup", Type: ClaimTypeFact, Statement: "second statement", EvidenceIDs: []string{"ev-dup"}}
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeClaim, Timestamp: now, Claim: &claimDup}); !errors.Is(err, ErrDuplicateID) {
+		t.Fatalf("expected ErrDuplicateID for duplicate claim id, got %v", err)
+	}
+
+	// Duplicate Gate ID rejected on append.
+	g1 := makeValidHumanGate("g-dup", "kubectl rollout undo deploy/api", now)
+	if err := RecordGateDecision(ledgerPath, g1, now); err != nil {
+		t.Fatalf("append first gate: %v", err)
+	}
+	if err := RecordGateDecision(ledgerPath, g1, now); !errors.Is(err, ErrDuplicateID) {
+		t.Fatalf("expected ErrDuplicateID for duplicate gate id, got %v", err)
+	}
+
+	// Hand-edited JSONL with a duplicate Evidence ID AND validly recomputed hashes:
+	// LoadCaseState must NOT silently overwrite ev-dup and MUST report ErrDuplicateID;
+	// VerifyClose MUST fail.
+	handEditedPath := filepath.Join(t.TempDir(), "hand-edited.jsonl")
+	e1 := LedgerEntry{Seq: 1, PrevHash: "", Type: EntryTypeEvidence, Timestamp: now, Evidence: &ev1}
+	e1.Hash, _ = ComputeEntryHash(e1)
+	e2 := LedgerEntry{Seq: 2, PrevHash: e1.Hash, Type: EntryTypeEvidence, Timestamp: now, Evidence: &ev1Overwrite}
+	e2.Hash, _ = ComputeEntryHash(e2)
+	e3 := LedgerEntry{Seq: 3, PrevHash: e2.Hash, Type: EntryTypeClaim, Timestamp: now, Claim: &claim1}
+	e3.Hash, _ = ComputeEntryHash(e3)
+
+	b1, _ := json.Marshal(e1)
+	b2, _ := json.Marshal(e2)
+	b3, _ := json.Marshal(e3)
+	writeRawLines(t, handEditedPath, []string{string(b1), string(b2), string(b3)})
+
+	state, err := LoadCaseState(handEditedPath)
+	if !errors.Is(err, ErrDuplicateID) {
+		t.Fatalf("expected ErrDuplicateID on hand-edited duplicate ledger, got %v", err)
+	}
+	if len(state.DuplicateIDs) == 0 {
+		t.Fatal("expected state.DuplicateIDs to be populated")
+	}
+	if state.Evidences["ev-dup"].Summary != "original summary" {
+		t.Fatalf("expected original evidence preserved without silent overwrite, got %q", state.Evidences["ev-dup"].Summary)
+	}
+	res := VerifyClose(state, now)
+	if res.Passed {
+		t.Fatal("expected VerifyClose to fail when duplicate evidence IDs exist")
+	}
+}
+
+func TestVerifyCloseWithOptions_SignedAndAgentGates(t *testing.T) {
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	ledgerPath := filepath.Join(dir, "ledger.jsonl")
+	reg, kp, priv := makeValidRegistryAndKey(t, "sre-lead-key", "SRE Lead")
+
+	ev := Evidence{ID: "ev-1", Source: "prom", CollectedAt: now.Add(-30 * time.Second), Method: "promql", TTLSeconds: 300, Summary: "5xx back to 0.01%"}
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeEvidence, Timestamp: now, Evidence: &ev}); err != nil {
+		t.Fatal(err)
+	}
+	claim := Claim{ID: "c-1", Type: ClaimTypeRecovery, Statement: "Service recovered", EvidenceIDs: []string{"ev-1"}, CreatedAt: now}
+	if err := AppendLedgerEntry(ledgerPath, LedgerEntry{Type: EntryTypeClaim, Timestamp: now, Claim: &claim}); err != nil {
+		t.Fatal(err)
+	}
+
+	g := makeValidHumanGate("gate-close-1", "kubectl rollout undo deploy/api", now)
+	if _, err := RecordSignedGateDecision(ledgerPath, g, kp.KeyID, priv, now); err != nil {
+		t.Fatalf("RecordSignedGateDecision: %v", err)
+	}
+
+	state, err := LoadCaseState(ledgerPath)
+	if err != nil {
+		t.Fatalf("LoadCaseState: %v", err)
+	}
+	state.ContextPack = &ContextPack{Autonomy: AutonomyPolicy{RequiresHumanGate: true}}
+
+	// Passes when ApproverRegistry is provided.
+	resOK := VerifyCloseWithOptions(state, now, VerifyCloseOptions{
+		Approvers:          reg,
+		RequireSignedGates: true,
+	})
+	if !resOK.Passed {
+		t.Fatalf("expected signed human gate to pass VerifyCloseWithOptions, violations=%v", resOK.Violations)
+	}
+
+	// Fails when gate has signature metadata but no registry is supplied.
+	resNoReg := VerifyClose(state, now)
+	if resNoReg.Passed {
+		t.Fatal("expected VerifyClose without registry to reject unverified signed gate metadata")
+	}
+
+	// Fails when an in-memory agent gate is injected.
+	agentState := state
+	agentGate := makeValidHumanGate("gate-agent-close", "kubectl apply -f x.yaml", now)
+	agentGate.ActorKind = ActorKindAgent
+	agentState.Gates = []GateDecision{agentGate}
+	resAgent := VerifyClose(agentState, now)
+	if resAgent.Passed {
+		t.Fatal("expected VerifyClose to reject actor_kind=agent gate")
 	}
 }
